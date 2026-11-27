@@ -616,6 +616,113 @@
 +        assert!(decode(br#"{"storage":"windows-dpapi-v1","payload":"YWJj"}"#, true).is_err());
 +    }
 +}
+--- a/src/track/model.rs
++++ b/src/track/model.rs
+@@ -85,8 +85,42 @@
+     }
+ 
+     pub fn validate_consistency(&self) -> Result<Coordinate, String> {
+-        if self.totalTime <= 0 || self.totalDistance <= 0.0 { return Err("轨迹时长和距离必须为正数".into()); }
+-        for point in &self.locations { Coordinate::new(point.gLat, point.gLng, point.accuracy)?; }
++        // Structural validation only: these are not platform anti-abuse rules.
++        if self.totalTime <= 0 || !self.totalDistance.is_finite() || self.totalDistance <= 0.0 {
++            return Err("轨迹时长和距离必须为有限正数".into());
++        }
++        if !self.validDistance.is_finite() || self.validDistance < 0.0
++            || self.validDistance > self.totalDistance || self.validTime < 0
++            || self.validTime > self.totalTime || self.totalSteps < 0 {
++            return Err("轨迹汇总字段无效：有效时长、有效距离或步数越界".into());
++        }
++        self.totalTime.checked_mul(1000).and_then(|ms| self.startTime.checked_add(ms))
++            .ok_or("轨迹时间超出整数表示范围")?;
++        for (index, point) in self.locations.iter().enumerate() {
++            Coordinate::new(point.gLat, point.gLng, point.accuracy)?;
++            let numeric = [point.lat, point.lng, point.speed, point.avgSpeed, point.radius,
++                point.totalDis, point.validDis, point.stepDistance, point.bdA,
++                point.bdD, point.bdS, point.dtr];
++            if numeric.iter().any(|value| !value.is_finite()) {
++                return Err(format!("轨迹点 {} 含非有限数值，无法正确序列化", index + 1));
++            }
++            if point.totalTime < 0 || point.validTime < 0 || point.validTime > point.totalTime
++                || point.totalDis < 0.0 || point.validDis < 0.0 || point.validDis > point.totalDis
++                || point.steps < 0 || point.radius < 0.0 {
++                return Err(format!("轨迹点 {} 的累计字段或定位半径无效", index + 1));
++            }
++        }
++        for window in self.speedPerTenSec.iter().chain(&self.stepsPerTenSec) {
++            if window.time <= 0 || !window.value.is_finite() || window.value < 0.0 {
++                return Err("统计窗口的时长或数值无效".into());
++            }
++        }
++        for segment in &self.segments {
++            if segment.totalTime < 0 || segment.distance < 0 || !segment.avgSpeed.is_finite()
++                || segment.endTime < segment.startTime {
++                return Err("分段时长、距离或数值无效".into());
++            }
++        }
+         self.start_coordinate()
+     }
+ }
+@@ -99,6 +133,59 @@
+         Track { totalTime: 1, totalDistance: 1.0, validDistance: 1.0, validTime: 1, startTime: 1, startLatitude: 39.9, startLongitude: 116.4, locations: vec![point], totalSteps: 1, speedPerTenSec: vec![], stepsPerTenSec: vec![], segments: vec![] }
+     }
+     #[test] fn top_level_coordinate_is_derived_from_first_point() { assert!(sample_track().validate_consistency().is_ok()); let mut invalid = sample_track(); invalid.startLatitude = 38.9; assert!(invalid.validate_consistency().is_err()); }
++    #[test]
++    fn rejects_non_finite_numbers_before_json_turns_them_into_null() {
++        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
++            let mut track = sample_track();
++            track.totalDistance = value;
++            assert!(track.validate_consistency().is_err());
++            let mut track = sample_track();
++            track.locations[0].speed = value;
++            assert!(track.validate_consistency().is_err());
++            let mut track = sample_track();
++            track.validDistance = value;
++            assert!(track.validate_consistency().is_err());
++        }
++    }
++    #[test]
++    fn rejects_time_overflow_without_panicking() {
++        let mut track = sample_track();
++        track.totalTime = i64::MAX;
++        assert!(track.validate_consistency().is_err());
++        track.totalTime = 1;
++        track.startTime = i64::MAX;
++        assert!(track.validate_consistency().is_err());
++    }
++    #[test]
++    fn rejects_impossible_cumulative_bounds() {
++        let mut track = sample_track();
++        track.validTime = 2;
++        assert!(track.validate_consistency().is_err());
++        track.validTime = 1;
++        track.locations[0].validDis = 2.0;
++        assert!(track.validate_consistency().is_err());
++        track.locations[0].validDis = 1.0;
++        track.totalSteps = -1;
++        assert!(track.validate_consistency().is_err());
++    }
++    #[test]
++    fn rejects_invalid_statistical_windows() {
++        let mut track = sample_track();
++        track.speedPerTenSec.push(TenWindow { time: 10, value: f64::NAN });
++        assert!(track.validate_consistency().is_err());
++        track.speedPerTenSec[0] = TenWindow { time: 0, value: 1.0 };
++        assert!(track.validate_consistency().is_err());
++    }
++    #[test]
++    fn accepts_structurally_valid_existing_output_without_rewriting_it() {
++        let track = crate::track::generator::build(3300.0, 1220, 42,
++            (38.9, 121.54), 1_788_958_186_123, &[(38.901678, 121.540241),
++                (38.902564, 121.541233), (38.900921, 121.542310),
++                (38.899823, 121.541010), (38.900455, 121.539512)]);
++        let before = serde_json::to_vec(&track).unwrap();
++        track.validate_consistency().unwrap();
++        assert_eq!(before, serde_json::to_vec(&track).unwrap());
++    }
+     #[test] fn empty_track_is_rejected() { let mut track = sample_track(); track.locations.clear(); assert!(track.validate_consistency().is_err()); }
+ }
+ 
 --- a/src/track/wire.rs
 +++ b/src/track/wire.rs
 @@ -150,6 +150,73 @@

@@ -43,6 +43,11 @@
       "patched_sha256": "0ae2488fc620a8b8a38422e4eed09f5956d11267880a82deaf662e1d759efc82"
     },
     {
+      "path": "src/track/model.rs",
+      "original_sha256": "7f580930406488191f33dcdfc67bc6b7c7f82fd50ed41126a2fcd37bcb498e1f",
+      "patched_sha256": "298db334f925f8ae2a4b1795406618547c1a3626e93ee5431b8d50d0c4dff71e"
+    },
+    {
       "path": "src/track/wire.rs",
       "original_sha256": "8eda7155ba5838378b211f356fe5fefd619cdfefda1e2375adfa2f4605818bb0",
       "patched_sha256": "ea8806188dd036774f02b0ec0cbaad9d51313092c4d0b9c40aaad301aef42fd8"

@@ -1,4 +1,4 @@
-NekoSportsWorldTool v0.3.0 安全性和可靠性补丁
+﻿NekoSportsWorldTool v0.3.0 安全性和可靠性补丁
 更新日期：2026-11-27
 
 使用方法
@@ -11,6 +11,7 @@ NekoSportsWorldTool v0.3.0 安全性和可靠性补丁
    登录态和配置在 Windows 上被当前用户加密，不能直接复制给另一台电脑或另一位用户使用。
 
 本次修改
+- 新增提交前的结构校验：拒绝 NaN/无穷数、负累计值、有效值越界、时间整数溢出及无效统计窗口；不根据猜测修改生成数据。
 - 自查响应缺失、格式不合法、请求失败时显示“结果未知”，不会伪造 self=null。
 - 即使明确返回 self=null，也只显示“本次查询未返回标记”，不声称已通过审核。
 - 删除完整解密响应、token 和完整登录会话的常规日志；HTTP 错误不打印响应正文，避免多字节字符截断崩溃。
@@ -24,7 +25,7 @@ NekoSportsWorldTool v0.3.0 安全性和可靠性补丁
 - 保留先前 avgPace 按秒/公里输出的修改和离线回归测试。
 
 验证与限制
-- Linux 上 cargo test --locked --lib：89 项测试通过（包括 GUI 状态处理）。
+- Linux 上 cargo test --locked --lib：94 项测试通过（包括 GUI 状态处理）。
 - Windows 加密存储模块及其测试通过 x86_64-pc-windows-msvc 目标类型检查；未在此云环境运行 Windows 程序或 DPAPI。
 - Build-Windows.cmd 会在你的 Windows 上实际执行测试并编译。包内没有已编译的 Windows EXE。
 - 未登录真实账号、未提交任何运动记录、未验证服务端审核。没有确认错误 201 的内部含义。
