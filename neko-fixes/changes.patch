@@ -1,0 +1,1384 @@
+--- a/src/api/cheat.rs
++++ b/src/api/cheat.rs
+@@ -1,5 +1,5 @@
+ //! 违规通报名单：POST {DISCOVERY}/api/v78/cheat/cheatlist。
+-//! self=null 自己干净；非 null 已被标记（含原因字段）。
++//! 明确返回 self=null 仅代表本次查询未返回标记，不代表审核通过。
+ 
+ use super::client::ApiClient;
+ use crate::api::model::DISCOVERY;
+@@ -8,27 +8,38 @@
+ pub const CHEATLIST_PATH: &str = "/api/v78/cheat/cheatlist";
+ 
+ pub struct CheatReport {
+-    /// null=干净。
++    /// 明确返回的 null 或标记对象；缺失字段不能作为 null。
+     pub self_info: Value,
+     pub list: Vec<Value>,
+ }
+ 
+ impl CheatReport {
++    pub fn from_data(data: &Value) -> Result<Self, String> {
++        if let Some(error) = data.get("query_error").and_then(Value::as_str) {
++            return Err(error.to_string());
++        }
++        let self_info = data.get("self").ok_or("自查响应缺少 self，无法判断结果")?;
++        if !self_info.is_null() && !self_info.is_object() {
++            return Err("自查响应 self 格式异常，无法判断结果".into());
++        }
++        let list = data.get("list").and_then(Value::as_array)
++            .ok_or("自查响应 list 格式异常，无法判断结果")?;
++        Ok(Self { self_info: self_info.clone(), list: list.clone() })
++    }
++
+     pub fn is_clean(&self) -> bool {
+         self.self_info.is_null()
+     }
+ 
+     pub fn self_brief(&self) -> String {
+         if self.self_info.is_null() {
+-            return "干净".into();
++            return "本次查询未返回标记".into();
+         }
+         let v = &self.self_info;
+-        let reason = v
+-            .get("reason")
+-            .or_else(|| v.get("punishReason"))
+-            .or_else(|| v.get("cause"))
+-            .and_then(|r| r.as_str())
+-            .unwrap_or("");
++        let reason = ["reason", "punishReason", "cause"].iter()
++            .filter_map(|key| v.get(key).and_then(Value::as_str))
++            .find(|s| !s.trim().is_empty())
++            .unwrap_or("服务端未提供具体原因");
+         let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("");
+         format!("{} {}", name, reason).trim().to_string()
+     }
+@@ -43,16 +54,31 @@
+     let body = json!({ "pageNum": page, "pageSize": 20, "unid": unid }).to_string();
+     let biz = client.call_host(DISCOVERY, "POST", CHEATLIST_PATH, &body, &[])?;
+     let data = super::client::parse_data_field(&biz);
+-    let list = data
+-        .get("list")
+-        .and_then(|l| l.as_array())
+-        .cloned()
+-        .unwrap_or_default();
+-    let self_info = data.get("self").cloned().unwrap_or(Value::Null);
++    let report = CheatReport::from_data(&data)?;
+     log(&format!(
+         "[cheat] self={} 全校违规 {} 条",
+-        if self_info.is_null() { "null" } else { "非空" },
+-        list.len()
++        if report.is_clean() { "null" } else { "非空" },
++        report.list.len()
+     ));
+-    Ok(CheatReport { self_info, list })
++    Ok(report)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn malformed_or_failed_query_never_means_clean() {
++        for data in [Value::Null, json!({}), json!({"list": []}),
++            json!({"self": null}), json!({"self": "", "list": []}),
++            json!({"self": null, "list": null}),
++            json!({"query_error": "网络错误", "self": null, "list": []})] {
++            assert!(CheatReport::from_data(&data).is_err());
++        }
++        assert!(CheatReport::from_data(&json!({"self": null, "list": []})).unwrap().is_clean());
++        let flagged = CheatReport::from_data(&json!({"self": {
++            "reason": null, "punishReason": "app参数数据异常201"}, "list": []})).unwrap();
++        assert!(!flagged.is_clean());
++        assert_eq!(flagged.self_brief(), "app参数数据异常201");
++        assert!(!CheatReport::from_data(&json!({"self": {}, "list": []})).unwrap().is_clean());
++    }
++}
+--- a/src/api/client.rs
++++ b/src/api/client.rs
+@@ -27,7 +27,7 @@
+     pub http_status: u16,
+     pub decrypted: Option<Decrypted>,
+     pub raw_len: usize,
+-    /// 解密失败时的服务端原始返回摘要（诊断用）。
++    /// 解密失败时的受控诊断信息，不含原始响应正文。
+     pub raw_head: String,
+ }
+ 
+@@ -87,7 +87,7 @@
+         );
+         let (decrypted, raw_head) = match decrypt_response(raw.as_bytes(), &key, &rsa_public_key()) {
+             Ok(d) => (Some(d), String::new()),
+-            Err(e) => (None, format!("{e} | 原文: {}", crate::textlog::truncate(&raw, 160))),
++            Err(_) => (None, "响应格式或解密校验失败".into()),
+         };
+         Ok(RequestOutcome { http_status: status, decrypted, raw_len, raw_head })
+     }
+@@ -104,7 +104,7 @@
+     }
+ 
+     /// 指定域名业务请求（排行榜/违规名单走 DISCOVERY，信封链相同）。
+-    /// 每次调用打完整解密响应日志。
++    /// 只记录状态与长度，不记录业务响应或凭据。
+     pub fn call_host(
+         &mut self,
+         host: &str,
+@@ -117,19 +117,18 @@
+         let out = self.envelope_request(method, &url, body_plain, UA_IOS, extra_headers)?;
+         let dec = out.decrypted.ok_or_else(|| {
+             format!(
+-                "HTTP {} 响应解密失败（len={}）原文: {}",
++                "HTTP {} 响应解密失败（len={}）: {}",
+                 out.http_status, out.raw_len, out.raw_head
+             )
+         })?;
+         let business = match check_business(&dec.business) {
+             Ok(b) => b,
+             Err(e) => {
+-                eprintln!("[resp] {} -> Err: {}", path, e);
++                eprintln!("[resp] {} -> 业务请求失败", path);
+                 return Err(e);
+             }
+         };
+-        let biz_str = serde_json::to_string(&business).unwrap_or_default();
+-        eprintln!("[resp] {} -> {} ({}B) {}", path, out.http_status, out.raw_len, biz_str);
++        eprintln!("[resp] {} -> {} ({}B)", path, out.http_status, out.raw_len);
+         Ok(business)
+     }
+ }
+@@ -170,10 +169,20 @@
+ 
+ pub fn ureq_err(e: ureq::Error) -> String {
+     match e {
+-        ureq::Error::Status(code, resp) => {
+-            let body = resp.into_string().unwrap_or_default();
+-            format!("HTTP {code}: {}", &body[..body.len().min(300)])
+-        }
+-        ureq::Error::Transport(t) => format!("网络错误: {t}"),
++        ureq::Error::Status(code, _) => format!("HTTP {code}（响应正文未写入日志）"),
++        ureq::Error::Transport(t) => format!("网络错误: {:?}", t.kind()),
+     }
+ }
++
++#[cfg(test)]
++mod error_tests {
++    use super::*;
++    #[test]
++    fn http_errors_do_not_leak_body_or_panic_at_utf8_boundary() {
++        let body = format!("a{}token=secret", "中".repeat(150));
++        let response = ureq::Response::new(500, "error", &body).unwrap();
++        let error = ureq_err(ureq::Error::Status(500, response));
++        assert!(error.contains("500"));
++        assert!(!error.contains("secret"));
++    }
++}
+--- a/src/api/login.rs
++++ b/src/api/login.rs
+@@ -140,7 +140,7 @@
+         .unwrap_or("")
+         .to_string();
+     if uid < 1 || token.is_empty() {
+-        return Err(format!("登录响应缺 uid/token: {}", truncate(&biz.to_string(), 200)));
++        return Err("登录响应缺少有效 uid/token（响应正文未写入日志）".into());
+     }
+     let sess = Session {
+         uid,
+@@ -163,21 +163,9 @@
+         profile: super::client::parse_data_field(&biz),
+     };
+     if let Err(e) = super::model::save_session(&sess) {
+-        eprintln!("[login] 会话保存失败: {e}");
++        log(&format!("[login] 会话未能保存，下次启动需要重新登录: {e}"));
+     }
+-    eprintln!(
+-        "[session] uid={} token={} unid={} name={} weight={} device={}",
+-        sess.uid,
+-        &sess.token,
+-        sess.unid,
+-        sess.name,
+-        sess.weight,
+-        &sess.device_id
+-    );
+-    eprintln!(
+-        "[session] profile 字段数={}",
+-        sess.profile.as_object().map(|o| o.len()).unwrap_or(0)
+-    );
++    log("[session] 登录会话已建立（凭据不写入日志）");
+     Ok(sess)
+ }
+ 
+@@ -187,10 +175,9 @@
+         let _ = client.call("POST", LOGOUT_PATH, "{}", &[]);
+         log(&format!("[logout] 已请求登出 uid={}", sess.uid));
+     }
+-    super::model::clear_session();
+-    log("[logout] 本地  已删除");
++    match super::model::clear_session() {
++        Ok(()) => log("[logout] 本地会话已删除"),
++        Err(error) => log(&format!("[logout] {error}")),
++    }
+ }
+ 
+-fn truncate(s: &str, n: usize) -> String {
+-    crate::textlog::truncate(s, n)
+-}
+--- a/src/api/model.rs
++++ b/src/api/model.rs
+@@ -11,7 +11,7 @@
+ pub const DISCOVERY: &str = "https://discovery.gxapp.iydsj.com";
+ 
+ /// 登录态（session.json）。
+-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
++#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+ pub struct Session {
+     #[serde(default)]
+     pub uid: i64,
+@@ -43,7 +43,7 @@
+ }
+ 
+ /// UI 参数（config.json）。
+-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
++#[derive(Clone, serde::Serialize, serde::Deserialize)]
+ pub struct Config {
+     #[serde(default)]
+     pub username: String,
+@@ -117,6 +117,17 @@
+ 
+ // ── 持久化（平台数据目录）──────────────────────────────────────
+ 
++thread_local! {
++    static STORAGE_WARNINGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++fn storage_warning(error: String) {
++    eprintln!("[storage] {error}");
++    STORAGE_WARNINGS.with(|warnings| warnings.borrow_mut().push(error));
++}
++pub fn take_storage_warnings() -> Vec<String> {
++    STORAGE_WARNINGS.with(|warnings| std::mem::take(&mut *warnings.borrow_mut()))
++}
++
+ fn exe_dir() -> std::path::PathBuf {
+     crate::platform::data_dir()
+ }
+@@ -128,10 +139,7 @@
+ }
+ 
+ fn write_json<T: serde::Serialize>(name: &str, value: &T) -> Result<(), String> {
+-    let path = exe_dir().join(name);
+-    let json =
+-        serde_json::to_string_pretty(value).map_err(|e| format!("序列化 {name} 失败: {e}"))?;
+-    std::fs::write(&path, json).map_err(|e| format!("写入 {} 失败: {e}", path.display()))
++    crate::secure_store::write_json(&exe_dir().join(name), value, false)
+ }
+ 
+ /// 加载设备身份；device_id / app_install_time 缺失时生成一次并立即落盘，
+@@ -206,23 +214,49 @@
+ }
+ 
+ pub fn load_session() -> Session {
+-    read_json("session.json").unwrap_or_default()
++    let path = exe_dir().join("session.json");
++    if !path.exists() { return Session::default(); }
++    match crate::secure_store::read_json::<Session>(&path, true) {
++        Ok(session) => {
++            // Migrate legacy storage and enforce file permissions without keeping a plaintext backup.
++            if let Err(error) = save_session(&session) { storage_warning(format!("会话保护失败，旧文件可能仍未加密: {error}")); }
++            session
++        }
++        Err(error) => { storage_warning(error); Session::default() }
++    }
+ }
+ 
+ pub fn save_session(s: &Session) -> Result<(), String> {
+-    write_json("session.json", s)
+-}
+-
+-pub fn clear_session() {
+-    let _ = std::fs::remove_file(exe_dir().join("session.json"));
++    crate::secure_store::write_json(&exe_dir().join("session.json"), s, true)
++}
++
++pub fn clear_session() -> Result<(), String> {
++    match std::fs::remove_file(exe_dir().join("session.json")) {
++        Ok(()) => Ok(()),
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        Err(error) => Err(format!("本地会话删除失败: {error}")),
++    }
+ }
+ 
+ pub fn load_config() -> Config {
+-    read_json("config.json").unwrap_or_default()
++    let path = exe_dir().join("config.json");
++    if !path.exists() { return Config::default(); }
++    match crate::secure_store::read_json::<Config>(&path, true) {
++        Ok(mut config) => {
++            if !cfg!(windows) || !config.remember { config.password.clear(); }
++            if !cfg!(windows) { config.remember = false; }
++            if let Err(error) = save_config(&config) { storage_warning(format!("配置保护失败，旧文件可能仍含密码: {error}")); }
++            config
++        }
++        Err(error) => { storage_warning(error); Config::default() }
++    }
+ }
+ 
+ pub fn save_config(c: &Config) -> Result<(), String> {
+-    write_json("config.json", c)
++    let mut stored = c.clone();
++    if !cfg!(windows) || !stored.remember { stored.password.clear(); }
++    if !cfg!(windows) { stored.remember = false; }
++    crate::secure_store::write_json(&exe_dir().join("config.json"), &stored, true)
+ }
+ 
+ #[cfg(test)]
+@@ -303,6 +337,35 @@
+     }
+ 
+     #[test]
++    fn legacy_config_migration_never_keeps_plaintext_password() {
++        let directory = std::env::temp_dir().join(format!("neko-config-{}", uuid::Uuid::new_v4()));
++        std::fs::create_dir_all(&directory).unwrap();
++        crate::platform::TEST_DATA_DIR.with(|p| *p.borrow_mut() = Some(directory.clone()));
++        struct Cleanup(std::path::PathBuf);
++        impl Drop for Cleanup {
++            fn drop(&mut self) {
++                crate::platform::TEST_DATA_DIR.with(|p| *p.borrow_mut() = None);
++                let _ = std::fs::remove_dir_all(&self.0);
++            }
++        }
++        let _cleanup = Cleanup(directory.clone());
++        let mut original = Config { username: "test-user".into(), password: "test-only-password".into(),
++            remember: true, ..Default::default() };
++        std::fs::write(directory.join("config.json"), serde_json::to_vec(&original).unwrap()).unwrap();
++        let migrated = load_config();
++        assert_eq!(migrated.username, original.username);
++        assert!(!std::fs::read_to_string(directory.join("config.json")).unwrap().contains("test-only-password"));
++        if cfg!(windows) { assert_eq!(migrated.password, original.password); }
++        else { assert!(migrated.password.is_empty()); assert!(!migrated.remember); }
++        original.remember = false;
++        save_config(&original).unwrap();
++        assert!(load_config().password.is_empty());
++        assert!(!format!("{:?}", original).contains("test-only-password"));
++        let session = Session { token: "test-only-token".into(), ..Default::default() };
++        assert!(!format!("{:?}", session).contains("test-only-token"));
++    }
++
++    #[test]
+     fn session_roundtrip_and_logout_use_private_data_directory() {
+         let directory = std::env::temp_dir().join(format!("neko-storage-{}", uuid::Uuid::new_v4()));
+         std::fs::create_dir_all(&directory).unwrap();
+@@ -321,7 +384,7 @@
+         assert!(directory.join("session.json").is_file());
+         assert_eq!(load_session().uid, 123);
+         assert_eq!(load_session().token, session.token);
+-        clear_session();
++        clear_session().unwrap();
+         assert!(!directory.join("session.json").exists());
+         assert_eq!(load_session().uid, 0);
+     }
+@@ -363,3 +426,14 @@
+         assert!(!decoded.anchor.is_near(crate::location::Coordinate::new(38.9, 121.5, 0.0).unwrap(), 0.0001));
+     }
+ }
++
++impl std::fmt::Debug for Session {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("Session { credentials: [redacted] }")
++    }
++}
++impl std::fmt::Debug for Config {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("Config { credentials: [redacted] }")
++    }
++}
+--- a/src/cli/cmds.rs
++++ b/src/cli/cmds.rs
+@@ -53,13 +53,19 @@
+     let mut log = logger();
+     match crate::api::login::login(&mut client, user, pw, &mut log) {
+         Ok(s) => {
+-            if get(&flags, "remember").is_some() {
++            if get(&flags, "remember").is_some() && !cfg!(windows) {
++                eprintln!("此平台不保存密码；仅保存限制访问权限的登录会话，失效后请重新登录。");
++            }
++            if get(&flags, "remember").is_some() && cfg!(windows) {
+                 let mut cfg = model::load_config();
+                 cfg.username = user.to_string();
+                 cfg.password = pw.to_string();
+                 cfg.remember = true;
+-                let _ = model::save_config(&cfg);
+-                println!("凭据已保存（会话失效时自动重登）");
++                if let Err(error) = model::save_config(&cfg) {
++                    eprintln!("凭据保存失败: {error}");
++                    return 1;
++                }
++                println!("凭据已由 Windows 当前用户加密保存");
+             }
+             println!("登录成功 uid={} unid={} name={}", s.uid, s.unid, s.name);
+             0
+@@ -564,7 +570,7 @@
+     match crate::api::cheat::query(&mut client, page, &mut log) {
+         Ok(r) => {
+             if r.is_clean() {
+-                println!("自查：干净（self=null）");
++                println!("本次查询未返回标记（不代表审核通过）");
+             } else {
+                 println!("已被标记：{}", r.self_brief());
+             }
+@@ -667,7 +673,7 @@
+     {
+         println!("开始下载 {}…", rel.asset_name);
+         let mut last_pct = u64::MAX;
+-        let bytes = match crate::update::download(&rel.asset_url, |done, total| {
++        let bytes = match crate::update::download(&rel, |done, total| {
+             if let Some(t) = total.filter(|t| *t > 0) {
+                 let pct = done * 100 / t;
+                 if pct != last_pct && pct % 5 == 0 {
+--- a/src/cli/mod.rs
++++ b/src/cli/mod.rs
+@@ -19,7 +19,7 @@
+         r#"NekoSportsWorldTool CLI（full 构建无参数启动 GUI）
+ 
+   login   --user <手机号> --pass <密码> [--remember]
+-                                           登录并保存会话；--remember 同时保存凭据供自动重登
++                                           登录并保存会话；--remember 仅在 Windows 加密保存凭据供自动重登
+   logout                                   登出并清理本地会话
+   run    [--dist km] [--pace 秒/km] [--altitude 米或min-max] [--ago 分钟] [--days-ago 0-3 --time HH:MM] [--face 0|1] [--seed n]
+                                            跑步全链：策略-点位-轨迹-提交-OBS-验证
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -8,6 +8,7 @@
+ pub mod template;
+ mod relaunch;
+ mod textlog;
++mod secure_store;
+ mod track;
+ mod update;
+ 
+--- /dev/null
++++ b/src/secure_store.rs
+@@ -0,0 +1,158 @@
++//! Local persistence: Windows DPAPI; Unix owner-only files. Never fall back to
++//! plaintext when Windows encryption fails. Temporary files are replaced atomically.
++use serde::{de::DeserializeOwned, Serialize};
++use std::path::Path;
++
++pub fn write_json<T: Serialize>(path: &Path, value: &T, sensitive: bool) -> Result<(), String> {
++    let plain = serde_json::to_vec_pretty(value).map_err(|_| "本地数据序列化失败")?;
++    let bytes = encode(&plain, sensitive)?;
++    atomic_write(path, &bytes)
++}
++
++pub fn read_json<T: DeserializeOwned>(path: &Path, sensitive: bool) -> Result<T, String> {
++    let bytes = std::fs::read(path).map_err(|e| format!("读取本地配置失败: {e}"))?;
++    let plain = decode(&bytes, sensitive)?;
++    serde_json::from_slice(&plain).map_err(|_| "本地配置格式错误或版本不兼容".into())
++}
++
++#[cfg(not(windows))]
++fn encode(plain: &[u8], _: bool) -> Result<Vec<u8>, String> { Ok(plain.to_vec()) }
++#[cfg(not(windows))]
++fn decode(bytes: &[u8], _: bool) -> Result<Vec<u8>, String> {
++    if serde_json::from_slice::<serde_json::Value>(bytes).ok()
++        .and_then(|v| v.get("storage").cloned()).is_some() {
++        return Err("该配置使用 Windows 用户加密，请在本机重新登录".into());
++    }
++    Ok(bytes.to_vec())
++}
++
++#[cfg(windows)]
++fn encode(plain: &[u8], sensitive: bool) -> Result<Vec<u8>, String> {
++    use base64::Engine;
++    if !sensitive { return Ok(plain.to_vec()); }
++    let protected = dpapi(plain, true)?;
++    serde_json::to_vec(&serde_json::json!({
++        "storage": "windows-dpapi-v1",
++        "payload": base64::engine::general_purpose::STANDARD.encode(protected)
++    })).map_err(|_| "加密配置序列化失败".into())
++}
++
++#[cfg(windows)]
++fn decode(bytes: &[u8], sensitive: bool) -> Result<Vec<u8>, String> {
++    use base64::Engine;
++    if !sensitive { return Ok(bytes.to_vec()); }
++    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| "配置格式错误")?;
++    // Legacy plaintext is migrated by the model layer after a successful parse.
++    let Some(storage) = value.get("storage") else { return Ok(bytes.to_vec()); };
++    if storage.as_str() != Some("windows-dpapi-v1") { return Err("不支持的加密配置版本".into()); }
++    let payload = value.get("payload").and_then(|p| p.as_str()).ok_or("加密配置缺少内容")?;
++    let protected = base64::engine::general_purpose::STANDARD.decode(payload)
++        .map_err(|_| "加密配置内容损坏")?;
++    dpapi(&protected, false)
++}
++
++#[cfg(windows)]
++fn dpapi(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
++    use std::ffi::c_void;
++    #[repr(C)]
++    struct Blob { len: u32, data: *mut u8 }
++    #[link(name = "Crypt32")]
++    extern "system" {
++        fn CryptProtectData(input: *const Blob, description: *const u16,
++            entropy: *const Blob, reserved: *mut c_void, prompt: *mut c_void,
++            flags: u32, output: *mut Blob) -> i32;
++        fn CryptUnprotectData(input: *const Blob, description: *mut *mut u16,
++            entropy: *const Blob, reserved: *mut c_void, prompt: *mut c_void,
++            flags: u32, output: *mut Blob) -> i32;
++    }
++    #[link(name = "Kernel32")]
++    extern "system" { fn LocalFree(memory: *mut c_void) -> *mut c_void; }
++    let input = Blob { len: bytes.len().try_into().map_err(|_| "配置过大")?, data: bytes.as_ptr() as *mut u8 };
++    let mut output = Blob { len: 0, data: std::ptr::null_mut() };
++    // DPAPI owns the returned allocation; flags=1 forbids interactive prompts and
++    // deliberately does not set CRYPTPROTECT_LOCAL_MACHINE (current user only).
++    let ok = unsafe {
++        if protect {
++            CryptProtectData(&input, std::ptr::null(), std::ptr::null(),
++                std::ptr::null_mut(), std::ptr::null_mut(), 1, &mut output)
++        } else {
++            CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(),
++                std::ptr::null_mut(), std::ptr::null_mut(), 1, &mut output)
++        }
++    };
++    if ok == 0 { return Err("Windows 凭据加解密失败，请使用原 Windows 用户或重新登录".into()); }
++    let result = if output.len == 0 { Vec::new() } else {
++        unsafe { std::slice::from_raw_parts(output.data, output.len as usize) }.to_vec()
++    };
++    unsafe { LocalFree(output.data.cast()); }
++    Ok(result)
++}
++
++fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
++    use std::io::Write;
++    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
++    let result = (|| -> Result<(), String> {
++        let mut options = std::fs::OpenOptions::new();
++        options.write(true).create_new(true);
++        #[cfg(unix)] {
++            use std::os::unix::fs::OpenOptionsExt;
++            options.mode(0o600);
++        }
++        let mut file = options.open(&temp).map_err(|e| format!("创建配置临时文件失败: {e}"))?;
++        file.write_all(bytes).map_err(|e| format!("写入配置失败: {e}"))?;
++        file.sync_all().map_err(|e| format!("配置落盘失败: {e}"))?;
++        drop(file);
++        replace_file(&temp, path).map_err(|e| format!("替换配置失败（原文件保留）: {e}"))
++    })();
++    if result.is_err() { let _ = std::fs::remove_file(&temp); }
++    result
++}
++
++#[cfg(not(windows))]
++fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> { std::fs::rename(from, to) }
++#[cfg(windows)]
++fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
++    use std::os::windows::ffi::OsStrExt;
++    #[link(name = "Kernel32")]
++    extern "system" { fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32; }
++    let from: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
++    let to: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
++    // REPLACE_EXISTING | WRITE_THROUGH; same-directory temp stays on the same volume.
++    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 1 | 8) } == 0 {
++        Err(std::io::Error::last_os_error())
++    } else { Ok(()) }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn atomic_overwrite_and_failed_replace_preserve_existing_files() {
++        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
++        std::fs::create_dir_all(&dir).unwrap();
++        let path = dir.join("config.json");
++        write_json(&path, &"first", true).unwrap();
++        write_json(&path, &"second", true).unwrap();
++        assert_eq!(read_json::<String>(&path, true).unwrap(), "second");
++        #[cfg(unix)] {
++            use std::os::unix::fs::PermissionsExt;
++            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
++        }
++        let blocked = dir.join("blocked");
++        std::fs::create_dir(&blocked).unwrap();
++        std::fs::write(blocked.join("keep"), "original").unwrap();
++        assert!(write_json(&blocked, &"replacement", true).is_err());
++        assert_eq!(std::fs::read_to_string(blocked.join("keep")).unwrap(), "original");
++        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
++    #[cfg(windows)]
++    #[test]
++    fn dpapi_protects_and_rejects_corruption() {
++        let original = br#"{"password":"test-password-only"}"#;
++        let encoded = encode(original, true).unwrap();
++        assert!(!String::from_utf8_lossy(&encoded).contains("test-password-only"));
++        assert_eq!(decode(&encoded, true).unwrap(), original);
++        assert!(decode(br#"{"storage":"windows-dpapi-v1","payload":"YWJj"}"#, true).is_err());
++    }
++}
+--- a/src/track/wire.rs
++++ b/src/track/wire.rs
+@@ -150,6 +150,73 @@
+         assert!(laps.iter().all(|lap| lap["elevationGain"] == 0.0));
+         assert!(laps.iter().all(|lap| lap["endAltAbs"] == 36.75));
+         assert!(laps.iter().all(|lap| lap["endAltRel"] == 0.0));
++    }
++
++    // Offline regression fixture from the reported split table. This checks
++    // the encoded payload contract, not the behaviour of a live App/server.
++    #[test]
++    fn lap_pace_seconds_survives_obs_encoding() {
++        use base64::Engine;
++        use std::io::Read;
++
++        let points = vec![(39.9, 116.4), (39.901, 116.401)];
++        let mut track = crate::track::generator::build(
++            1200.0, 600, 7, points[0], 1_700_000_000_000, &points,
++        );
++        let template = track.locations[0].clone();
++        track.locations = [
++            (0.0, 0, 0),
++            (1010.0, 433, 1000),
++            (2010.0, 866, 2000),
++            (3020.0, 1339, 3000),
++            (3170.0, 1428, 3200),
++        ]
++        .into_iter()
++        .map(|(distance, seconds, steps)| {
++            let mut point = template.clone();
++            point.totalDis = distance;
++            point.validDis = distance;
++            point.totalTime = seconds;
++            point.validTime = seconds;
++            point.steps = steps;
++            point.bdA = 20.0;
++            point
++        })
++        .collect();
++        track.totalDistance = 3170.0;
++        track.validDistance = 3170.0;
++        track.totalTime = 1428;
++        track.validTime = 1428;
++        track.totalSteps = 3200;
++        track.speedPerTenSec.clear();
++        track.stepsPerTenSec.clear();
++        track.segments.clear();
++
++        let payload = build_obs_object(&track, 123, "offline-fixture", 0, &[]);
++        let bytes = base64::engine::general_purpose::STANDARD
++            .decode(payload["laps_json"].as_str().unwrap())
++            .unwrap();
++        let mut decoded = String::new();
++        flate2::read::GzDecoder::new(bytes.as_slice())
++            .read_to_string(&mut decoded)
++            .unwrap();
++        let laps: Vec<Value> = serde_json::from_str(&decoded).unwrap();
++        assert_eq!(laps.len(), 4);
++        for (lap, (distance, duration, pace)) in laps.iter().zip([
++            (1010.0, 433, 428.71),
++            (1000.0, 433, 433.0),
++            (1010.0, 473, 468.32),
++            (150.0, 89, 593.33),
++        ]) {
++            assert_eq!(lap["distance"].as_f64(), Some(distance));
++            assert_eq!(lap["duration"].as_i64(), Some(duration));
++            assert_eq!(lap["avgPace"].as_f64(), Some(pace));
++        }
++        assert_eq!(laps[3]["isFullLap"], false);
++        assert_eq!(laps[3]["cumulativeDuration"], 1428);
++        // Cadence remains steps/minute and stride remains centimetres.
++        assert_eq!(laps[1]["avgCadence"].as_f64(), Some(138.57));
++        assert_eq!(laps[1]["avgStride"].as_f64(), Some(100.0));
+     }
+ }
+ 
+@@ -192,6 +259,8 @@
+ }
+ 
+ /// 圈（每 1000m 一圈，末圈 isFullLap=false；avgStride 单位厘米）。
++/// 本修订版将 avgPace 写为秒/公里；用于排查按秒读取该字段的详情页。
++/// 客户端兼容性尚未实测，不代表所有平台均使用此单位。
+ fn build_laps(track: &Track, start_ms: i64) -> Vec<Value> {
+     let mut laps = Vec::new();
+     let locs = &track.locations;
+@@ -213,7 +282,7 @@
+             let lap_steps = pt.steps - prev_steps;
+             laps.push(json!({
+                 "avgCadence": round_to(lap_steps as f64 / (lap_t as f64 / 60.0), 2),
+-                "avgPace": round_to((lap_t as f64 / 60.0) / (lap_d / 1000.0).max(0.001), 2),
++                "avgPace": round_to(lap_t as f64 / (lap_d / 1000.0).max(0.001), 2),
+                 "avgStride": round_to(lap_d / 1.max(lap_steps) as f64 * 100.0, 2),
+                 "cumulativeDuration": t_now,
+                 "distance": round_to(lap_d, 4),
+--- a/src/ui/about.rs
++++ b/src/ui/about.rs
+@@ -138,9 +138,10 @@
+                 let selected = self.config.update_check == m;
+                 if ui.radio(selected, label).clicked() {
+                     self.config.update_check = m.to_string();
+-                    if crate::api::model::save_config(&self.config).is_ok() {
+-                        self.status = "已保存启动检查设置".into();
+-                    }
++                    self.status = match crate::api::model::save_config(&self.config) {
++                        Ok(()) => "已保存启动检查设置".into(),
++                        Err(error) => format!("设置未保存: {error}"),
++                    };
+                 }
+             }
+         });
+@@ -187,7 +188,9 @@
+                     "check" => self.check_update(false),
+                     "off" => {
+                         self.config.update_check = "off".into();
+-                        let _ = crate::api::model::save_config(&self.config);
++                        if let Err(error) = crate::api::model::save_config(&self.config) {
++                            self.status = format!("设置未保存: {error}");
++                        }
+                     }
+                     _ => {}
+                 }
+--- a/src/ui/data.rs
++++ b/src/ui/data.rs
+@@ -11,6 +11,7 @@
+ pub struct DataPage {
+     pub semester: Option<SemesterSummary>,
+     pub cheat: Option<CheatReport>,
++    pub cheat_error: Option<String>,
+     pub rank_rows: Vec<RankRow>,
+     /// 0=个人日 1=个人月 2=班级日 3=班级月 4=院系日 5=院系月 6=室内日 7=室内周 8=室内月 9=历史日 10=历史月
+     pub rank_sel: usize,
+@@ -93,7 +94,7 @@
+                             if c.is_clean() {
+                                 ui.colored_label(
+                                     theme::ok(),
+-                                    "自查：正常（self=null）",
++                                    "本次查询未返回标记（不代表审核通过）",
+                                 );
+                             } else {
+                                 ui.colored_label(
+@@ -106,7 +107,9 @@
+                             ui.toggle_value(&mut self.data_page.show_cheat_list, "查看列表");
+                         }
+                         None => {
+-                            ui.label("未检查");
++                            if let Some(error) = &self.data_page.cheat_error {
++                                ui.colored_label(theme::err(), format!("自查结果未知：{error}"));
++                            } else { ui.label("未检查或检查中"); }
+                         }
+                     }
+                     if ui.add_enabled(!self.data_busy, theme::primary_btn("立即检查")).clicked() {
+@@ -254,3 +257,36 @@
+     "-".into()
+ }
+ 
++
++impl DataPage {
++    pub fn accept_cheat_message(&mut self, message: &str) {
++        let result = serde_json::from_str::<serde_json::Value>(message)
++            .map_err(|_| "自查响应解析失败".to_string())
++            .and_then(|v| CheatReport::from_data(&v));
++        self.cheat = None;
++        self.cheat_error = None;
++        match result {
++            Ok(report) => self.cheat = Some(report),
++            Err(error) => self.cheat_error = Some(error),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn failure_clears_previous_clean_status_and_can_recover() {
++        let mut page = DataPage::default();
++        page.accept_cheat_message(r#"{"self":null,"list":[]}"#);
++        assert!(page.cheat.as_ref().unwrap().is_clean());
++        for invalid in [r#"{"query_error":"网络错误"}"#, "{}", "broken"] {
++            page.accept_cheat_message(invalid);
++            assert!(page.cheat.is_none());
++            assert!(page.cheat_error.is_some());
++        }
++        page.accept_cheat_message(r#"{"self":{"reason":"201"},"list":[]}"#);
++        assert!(!page.cheat.as_ref().unwrap().is_clean());
++        assert!(page.cheat_error.is_none());
++    }
++}
+--- a/src/ui/jobs.rs
++++ b/src/ui/jobs.rs
+@@ -53,7 +53,7 @@
+                 let mut report = |done: u64, total: Option<u64>| {
+                     tx.send(format!("{UPDATE_PROG}{}/{}", done, total.unwrap_or(0))).ok();
+                 };
+-                let bytes = crate::update::download(&rel.asset_url, &mut report)?;
++                let bytes = crate::update::download(&rel, &mut report)?;
+                 #[cfg(target_os = "android")]
+                 {
+                     let path = crate::platform::data_dir().join(crate::update::APK_NAME);
+@@ -116,11 +116,15 @@
+         let username = self.username.trim().to_string();
+         let password = self.password.clone();
+         let identity = self.identity.clone();
+-        let remember = self.remember;
++        let remember = self.remember && cfg!(windows);
+         self.config.username = username.clone();
+         self.config.password = if remember { password.clone() } else { String::new() };
+         self.config.remember = remember;
+-        let _ = model::save_config(&self.config);
++        if let Err(error) = model::save_config(&self.config) {
++            self.status = format!("配置保存失败: {error}");
++            self.log.push(&self.status);
++            return;
++        }
+         self.login_busy = true;
+         self.status = format!("登录中（{username}）…");
+         self.spawn_job(move |tx| {
+@@ -321,6 +325,8 @@
+     pub fn refresh_data_page(&mut self) {
+         let Some(session) = self.session.clone() else { return };
+         let identity = self.identity.clone();
++        self.data_page.cheat = None;
++        self.data_page.cheat_error = None;
+         self.data_busy = true;
+         self.spawn_job(move |tx| {
+             let mut log = App::logger(tx.clone());
+@@ -351,7 +357,7 @@
+                 }
+                 Err(e) => {
+                     log(&format!("× [cheat] 检查失败: {e}"));
+-                    tx.send(format!("{CHEAT}{{\"self\":null,\"list\":[]}}")).ok();
++                    tx.send(format!("{CHEAT}{}", serde_json::json!({"query_error": e}))).ok();
+                 }
+             }
+         });
+@@ -363,6 +369,8 @@
+             return;
+         };
+         let identity = self.identity.clone();
++        self.data_page.cheat = None;
++        self.data_page.cheat_error = None;
+         self.data_busy = true;
+         self.spawn_job(move |tx| {
+             let mut log = App::logger(tx.clone());
+@@ -374,7 +382,7 @@
+                 }
+                 Err(e) => {
+                     log(&format!("× [cheat] 检查失败: {e}"));
+-                    tx.send(format!("{CHEAT}{{\"self\":null,\"list\":[]}}")).ok();
++                    tx.send(format!("{CHEAT}{}", serde_json::json!({"query_error": e}))).ok();
+                 }
+             }
+         });
+--- a/src/ui/mod.rs
++++ b/src/ui/mod.rs
+@@ -147,7 +147,7 @@
+                     ui.available_width(),
+                 );
+                 ui.horizontal_wrapped(|ui| {
+-                    ui.checkbox(&mut self.remember, "记住密码");
++                    ui.add_enabled(cfg!(windows), egui::Checkbox::new(&mut self.remember, "记住密码（Windows 用户加密）"));
+                     login_clicked = ui
+                         .add_enabled(!self.login_busy, theme::primary_btn(btn_text))
+                         .clicked();
+@@ -183,7 +183,7 @@
+                             crate::platform::InputKind::Password,
+                             200.0,
+                         );
+-                        ui.checkbox(&mut self.remember, "记住密码");
++                        ui.add_enabled(cfg!(windows), egui::Checkbox::new(&mut self.remember, "记住密码（Windows 用户加密）"));
+                         login_clicked = ui
+                             .add_enabled(!self.login_busy, theme::primary_btn(btn_text))
+                             .clicked();
+@@ -212,9 +212,12 @@
+                         s.sname, s.semester_valid_count, s.semester_count
+                     ));
+                 }
++                if self.data_page.cheat_error.is_some() {
++                    ui.colored_label(theme::err(), "自查失败，结果未知");
++                }
+                 if let Some(c) = &self.data_page.cheat {
+                     if c.is_clean() {
+-                        ui.colored_label(theme::ok(), "自查正常");
++                        ui.colored_label(theme::ok(), "本次查询未返回标记");
+                     } else {
+                         ui.colored_label(theme::err(), format!("已标记：{}", c.self_brief()));
+                     }
+@@ -356,7 +359,7 @@
+         if app.font_loaded.is_none() {
+             app.log.push("未找到中文字体（msyh/simhei/simsun），界面中文可能显示为方块");
+         }
+-        // 上次更新残留的 .old/.new 顺手清掉
++        // 清理更新临时文件，保留 .old 备份
+         crate::update::cleanup_residue();
+         // 启动检查更新（silent 静默 / ask 询问 / off 关闭）
+         match app.config.update_check.as_str() {
+@@ -375,6 +378,9 @@
+             app.refresh_user_page();
+             app.refresh_ai_list();
+         }
++        let warnings = model::take_storage_warnings();
++        for warning in &warnings { app.log.push(warning); }
++        if !warnings.is_empty() { app.status = warnings.join("；"); }
+         app
+     }
+ 
+--- a/src/ui/msgs.rs
++++ b/src/ui/msgs.rs
+@@ -163,16 +163,7 @@
+             }
+         }
+         if let Some(v) = cheat_json {
+-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&v) {
+-                self.data_page.cheat = Some(crate::api::cheat::CheatReport {
+-                    self_info: val.get("self").cloned().unwrap_or(serde_json::Value::Null),
+-                    list: val
+-                        .get("list")
+-                        .and_then(|l| l.as_array())
+-                        .cloned()
+-                        .unwrap_or_default(),
+-                });
+-            }
++            self.data_page.accept_cheat_message(&v);
+         }
+         if let Some(v) = rank_json {
+             match serde_json::from_str::<Vec<crate::api::rank::RankRow>>(&v) {
+--- a/src/ui/run.rs
++++ b/src/ui/run.rs
+@@ -437,7 +437,11 @@
+         self.config.face_check = page.face_check;
+         self.config.manual_altitude = manual_altitude;
+         self.config.manual_altitude_range = manual_altitude_range;
+-        let _ = crate::api::model::save_config(&self.config);
++        if let Err(error) = crate::api::model::save_config(&self.config) {
++            self.status = format!("设置未保存: {error}");
++            self.log.push(&self.status);
++            return;
++        }
+ 
+         let identity = self.identity.clone();
+         let session = match self.session.clone() {
+--- a/src/update.rs
++++ b/src/update.rs
+@@ -7,6 +7,11 @@
+ //! 版本号 / 重启 / 安装的平台差异见 platform.rs。
+ 
+ use crate::api::client::{make_agent, ureq_err};
++use std::io::Read;
++use sha2::{Digest, Sha256};
++const MAX_DOWNLOAD: u64 = 128 * 1024 * 1024;
++const MAX_EXPANDED: u64 = 256 * 1024 * 1024;
++const MAX_ENTRIES: usize = 4096;
+ 
+ pub const REPO_UPSTREAM: &str = "YanamiNeko/NekoSportsWorldTool";
+ pub const REPO_FORK: &str = "hb-degithub/NekoSportsWorldTool";
+@@ -57,6 +62,9 @@
+     pub asset_name: String,
+     pub asset_url: String,
+     pub asset_size: u64,
++    /// GitHub-provided SHA-256 integrity digest, not an author signature.
++    #[serde(default)]
++    pub asset_digest: Option<String>,
+ }
+ 
+ /// 检查最新 Release；比当前新返回 Some，已是最新返回 None。
+@@ -102,6 +110,7 @@
+ 
+ /// 拉取单仓库最新 Release 并匹配资产；Release 存在但无匹配资产 → Ok(None)。
+ fn fetch_release(repo: &str, want: &str, log: &mut dyn FnMut(&str)) -> Result<Option<ReleaseInfo>, String> {
++    if !valid_repo(repo) { return Err("更新仓库名称格式不合法".into()); }
+     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+     let resp = make_agent()
+         .get(&url)
+@@ -109,7 +118,10 @@
+         .set("Accept", "application/vnd.github+json")
+         .call()
+         .map_err(ureq_err)?;
+-    let text = resp.into_string().map_err(|e| format!("读取 Release 失败: {e}"))?;
++    let mut text = String::new();
++    resp.into_reader().take(2 * 1024 * 1024 + 1).read_to_string(&mut text)
++        .map_err(|_| "读取 Release 失败")?;
++    if text.len() > 2 * 1024 * 1024 { return Err("Release 响应过大".into()); }
+     let v: serde_json::Value =
+         serde_json::from_str(&text).map_err(|e| format!("解析 Release 失败: {e}"))?;
+     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+@@ -128,6 +140,7 @@
+         asset_name: asset.name,
+         asset_url: asset.url,
+         asset_size: asset.size,
++        asset_digest: asset.digest,
+     }))
+ }
+ 
+@@ -135,9 +148,10 @@
+     name: String,
+     url: String,
+     size: u64,
+-}
+-
+-/// 资产匹配：桌面产物要求名字完全一致；APK 先精确后模糊（兼容历史命名）。
++    digest: Option<String>,
++}
++
++/// 所有平台都要求精确匹配资产名，避免选错架构或其他安装包。
+ fn pick_asset(v: &serde_json::Value, want: &str) -> Option<AssetPick> {
+     let assets = v.get("assets")?.as_array()?;
+     let find = |pred: &dyn Fn(&str) -> bool| -> Option<AssetPick> {
+@@ -150,16 +164,11 @@
+                 name: name.to_string(),
+                 url: a.get("browser_download_url")?.as_str()?.to_string(),
+                 size: a.get("size")?.as_u64().unwrap_or(0),
++                digest: a.get("digest").and_then(|v| v.as_str()).map(str::to_string),
+             })
+         })
+     };
+-    if want.ends_with(".apk") {
+-        find(&|n| n == want)
+-            .or_else(|| find(&|n| n.ends_with(".apk") && n.contains("arm64")))
+-            .or_else(|| find(&|n| n.ends_with(".apk")))
+-    } else {
+-        find(&|n| n == want)
+-    }
++    find(&|n| n == want)
+ }
+ 
+ /// 版本比较：剥 v 前缀按点分段数字比较；主版本相同时 -android.N 后缀大的更新。
+@@ -183,30 +192,68 @@
+     (segs, rev)
+ }
+ 
+-/// 流式下载（默认 agent 30s 总超时不够下几 MB 的包，专用长超时）。
+-pub fn download(url: &str, mut progress: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>, String> {
+-    let agent = ureq::AgentBuilder::new()
+-        .timeout(std::time::Duration::from_secs(300))
+-        .build();
+-    let resp = agent.get(url).set("User-Agent", UA).call().map_err(ureq_err)?;
+-    let total = resp.header("Content-Length").and_then(|h| h.parse::<u64>().ok());
+-    let mut buf = Vec::new();
+-    let mut reader = resp.into_reader();
+-    let mut chunk = vec![0u8; 65536];
++fn valid_repo(repo: &str) -> bool {
++    let parts: Vec<_> = repo.split('/').collect();
++    parts.len() == 2 && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".."
++        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
++}
++
++fn expected_digest(rel: &ReleaseInfo) -> Result<String, String> {
++    if !valid_repo(&rel.repo) || rel.tag.is_empty()
++        || !rel.tag.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
++        || rel.tag == "." || rel.tag == ".." {
++        return Err("更新来源或版本标识不合法".into());
++    }
++    if asset_name() != Some(rel.asset_name.as_str()) {
++        return Err("更新包不匹配当前平台".into());
++    }
++    let expected_url = format!("https://github.com/{}/releases/download/{}/{}",
++        rel.repo, rel.tag, rel.asset_name);
++    if rel.asset_url != expected_url { return Err("更新地址与发布来源不一致".into()); }
++    if rel.asset_size == 0 || rel.asset_size > MAX_DOWNLOAD {
++        return Err("更新包大小未知或超过 128 MiB 限制".into());
++    }
++    let digest = rel.asset_digest.as_deref().and_then(|s| s.strip_prefix("sha256:"))
++        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
++        .ok_or("发布方未提供有效 SHA-256，已停止自动安装；请从可信来源手动核验")?;
++    Ok(digest.to_ascii_lowercase())
++}
++
++fn read_verified(mut reader: impl Read, size: u64, digest: &str,
++    mut progress: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>, String> {
++    if size == 0 || size > MAX_DOWNLOAD { return Err("更新包大小不合法".into()); }
++    let mut bytes = Vec::new();
++    let mut chunk = [0u8; 65536];
+     loop {
+-        let n = std::io::Read::read(&mut reader, &mut chunk)
+-            .map_err(|e| format!("下载中断: {e}"))?;
+-        if n == 0 {
+-            break;
+-        }
+-        buf.extend_from_slice(&chunk[..n]);
+-        progress(buf.len() as u64, total);
+-    }
+-    Ok(buf)
+-}
+-
+-/// 从发布包解出新程序二进制。桌面：zip 内找 *.exe（7z 打包带 target/
+-/// 目录前缀，取最大的一条）；tar.gz 内找根级 nekosportsworldtool。
++        let n = reader.read(&mut chunk).map_err(|_| "下载中断")?;
++        if n == 0 { break; }
++        if bytes.len() as u64 + n as u64 > size { return Err("下载内容超出声明大小，已停止".into()); }
++        bytes.extend_from_slice(&chunk[..n]);
++        progress(bytes.len() as u64, Some(size));
++    }
++    if bytes.len() as u64 != size { return Err("下载文件不完整，已停止安装".into()); }
++    if format!("{:x}", Sha256::digest(&bytes)) != digest {
++        return Err("更新包 SHA-256 不匹配，已停止安装".into());
++    }
++    Ok(bytes)
++}
++
++/// Only verified bytes reach extraction/replacement. HTTPS metadata digest proves
++/// transfer integrity, not independent publisher authenticity.
++pub fn download(rel: &ReleaseInfo, progress: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>, String> {
++    let digest = expected_digest(rel)?;
++    let agent = ureq::AgentBuilder::new().https_only(true)
++        .timeout(std::time::Duration::from_secs(300)).build();
++    let resp = agent.get(&rel.asset_url).set("User-Agent", UA).call().map_err(ureq_err)?;
++    if let Some(length) = resp.header("Content-Length") {
++        if length.parse::<u64>().ok() != Some(rel.asset_size) {
++            return Err("下载长度与 Release 元数据不一致".into());
++        }
++    }
++    read_verified(resp.into_reader(), rel.asset_size, &digest, progress)
++}
++
++/// 只解出唯一、名称匹配的普通程序文件，并限制展开大小与条目数。
+ #[cfg(not(target_os = "android"))]
+ pub fn extract(asset_name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+     if asset_name.ends_with(".zip") {
+@@ -235,24 +282,25 @@
+     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+         .map_err(|e| format!("zip 打开失败: {e}"))?;
+     let mut best: Option<Vec<u8>> = None;
++    if zip.len() > MAX_ENTRIES { return Err("zip 条目数过多".into()); }
++    let mut total = 0u64;
+     for i in 0..zip.len() {
+         let mut f = zip.by_index(i).map_err(|e| format!("zip 读取失败: {e}"))?;
+         if f.is_dir() {
+             continue;
+         }
+-        let is_exe = std::path::Path::new(f.name())
+-            .extension()
+-            .and_then(|e| e.to_str())
+-            .map(|e| e.eq_ignore_ascii_case("exe"))
+-            .unwrap_or(false);
+-        if !is_exe {
+-            continue;
+-        }
+-        let mut out = Vec::with_capacity(f.size() as usize);
+-        std::io::Read::read_to_end(&mut f, &mut out).map_err(|e| format!("zip 解压失败: {e}"))?;
+-        if best.as_ref().map(|b| out.len() > b.len()).unwrap_or(true) {
+-            best = Some(out);
+-        }
++        total = total.checked_add(f.size()).ok_or("zip 展开大小溢出")?;
++        if total > MAX_EXPANDED { return Err("zip 展开大小超限".into()); }
++        let Some(path) = f.enclosed_name() else { return Err("zip 含不安全路径".into()); };
++        if path.file_name().and_then(|n| n.to_str()) != Some("nekosportsworldtool.exe") { continue; }
++        if f.is_symlink() { return Err("程序文件不能是符号链接".into()); }
++        if best.is_some() { return Err("zip 包含多个同名程序，已拒绝".into()); }
++        let mut out = Vec::new();
++        (&mut f).take(MAX_EXPANDED + 1).read_to_end(&mut out).map_err(|_| "zip 解压失败")?;
++        if out.is_empty() || out.len() as u64 > MAX_EXPANDED || out.len() as u64 != f.size() {
++            return Err("zip 程序大小异常".into());
++        }
++        best = Some(out);
+     }
+     best.ok_or_else(|| "zip 内未找到程序文件".into())
+ }
+@@ -260,11 +308,17 @@
+ #[cfg(not(target_os = "android"))]
+ fn extract_tar_gz(bytes: &[u8]) -> Result<Vec<u8>, String> {
+     let gz = flate2::read::GzDecoder::new(bytes);
+-    let mut tar = tar::Archive::new(gz);
++    let mut tar = tar::Archive::new(gz.take(MAX_EXPANDED + 1));
+     let mut best: Option<Vec<u8>> = None;
+     let mut entries = tar.entries().map_err(|e| format!("tar 打开失败: {e}"))?;
++    let mut count = 0;
++    let mut expanded = 0u64;
+     while let Some(entry) = entries.next() {
++        count += 1;
++        if count > MAX_ENTRIES { return Err("tar 条目数过多".into()); }
+         let mut e = entry.map_err(|e| format!("tar 读取失败: {e}"))?;
++        expanded = expanded.checked_add(e.size()).ok_or("tar 展开大小溢出")?;
++        if expanded > MAX_EXPANDED { return Err("tar 展开大小超限".into()); }
+         if !e.header().entry_type().is_file() {
+             continue;
+         }
+@@ -272,27 +326,37 @@
+         if path.file_name().and_then(|n| n.to_str()) != Some("nekosportsworldtool") {
+             continue;
+         }
++        if best.is_some() { return Err("tar 包含多个同名程序，已拒绝".into()); }
++        let expected = e.size();
+         let mut out = Vec::new();
+-        std::io::Read::read_to_end(&mut e, &mut out).map_err(|e| format!("tar 解压失败: {e}"))?;
+-        if best.as_ref().map(|b| out.len() > b.len()).unwrap_or(true) {
+-            best = Some(out);
+-        }
++        (&mut e).take(MAX_EXPANDED + 1).read_to_end(&mut out).map_err(|_| "tar 解压失败")?;
++        if out.is_empty() || out.len() as u64 != expected || out.len() as u64 > MAX_EXPANDED {
++            return Err("tar 程序大小异常".into());
++        }
++        best = Some(out);
+     }
+     best.ok_or_else(|| "tar.gz 内未找到程序文件".into())
+ }
+ 
+ /// 自替换：新二进制落 .new → 当前程序改名 .old（Windows 允许重命名运行中的
+-/// exe）→ .new 转正；失败回滚。调用方随后退出，残留 .old 由下次启动清理。
++/// exe）→ .new 转正；失败回滚。保留旧版备份，下一次更新前由用户处理。
+ #[cfg(not(target_os = "android"))]
+ pub fn apply(binary: &[u8]) -> Result<(), String> {
+     let exe = std::env::current_exe().map_err(|e| format!("无法定位自身路径: {e}"))?;
++    apply_at(&exe, binary)
++}
++
++#[cfg(not(target_os = "android"))]
++fn apply_at(exe: &std::path::Path, binary: &[u8]) -> Result<(), String> {
+     let dir = exe.parent().ok_or("无法定位 exe 目录")?;
+     let file = exe.file_name().and_then(|n| n.to_str()).ok_or("exe 文件名异常")?;
+     let new = dir.join(format!("{file}.new"));
+     let old = dir.join(format!("{file}.old"));
++    if binary.is_empty() || binary.len() as u64 > MAX_EXPANDED { return Err("更新程序大小不合法".into()); }
++    if old.exists() { return Err("存在上次更新的 .old 备份，请确认当前版本可用后手动移走备份再更新".into()); }
+     {
+         use std::io::Write;
+-        let mut f = std::fs::File::create(&new)
++        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&new)
+             .map_err(|e| format!("写入更新文件失败（目录可能只读）: {e}"))?;
+         f.write_all(binary).map_err(|e| format!("写入更新内容失败: {e}"))?;
+         f.sync_all().map_err(|e| format!("落盘失败: {e}"))?;
+@@ -303,24 +367,25 @@
+         std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+             .map_err(|e| format!("设置执行权限失败: {e}"))?;
+     }
+-    let _ = std::fs::remove_file(&old);
+     std::fs::rename(&exe, &old).map_err(|e| {
+         let _ = std::fs::remove_file(&new);
+         format!("无法移动当前程序（可能被占用）: {e}")
+     })?;
+     if let Err(e) = std::fs::rename(&new, &exe) {
+-        let _ = std::fs::rename(&old, &exe);
+-        return Err(format!("替换程序失败: {e}"));
++        if let Err(rollback) = std::fs::rename(&old, &exe) {
++            return Err(format!("替换失败: {e}；回滚失败: {rollback}；旧程序保留于 {}", old.display()));
++        }
++        return Err(format!("替换程序失败，已恢复旧版: {e}"));
+     }
+     Ok(())
+ }
+ 
+-/// 清理上次更新残留的 .old/.new（旧进程未退出时会删不掉，静默跳过）。
++/// 仅清理未应用的临时文件；绝不在启动时删除旧版备份。
+ pub fn cleanup_residue() {
+     let Ok(exe) = std::env::current_exe() else { return };
+     let Some(dir) = exe.parent() else { return };
+     let Some(file) = exe.file_name().and_then(|n| n.to_str()) else { return };
+-    for suffix in [".old", ".new"] {
++    for suffix in [".new"] {
+         let _ = std::fs::remove_file(dir.join(format!("{file}{suffix}")));
+     }
+ }
+@@ -328,6 +393,91 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++
++    fn release_fixture(bytes: &[u8]) -> ReleaseInfo {
++        let name = asset_name().unwrap();
++        ReleaseInfo {
++            repo: REPO_UPSTREAM.into(), tag: "v0.3.1".into(), title: String::new(), notes: String::new(),
++            asset_name: name.into(),
++            asset_url: format!("https://github.com/{REPO_UPSTREAM}/releases/download/v0.3.1/{name}"),
++            asset_size: bytes.len() as u64,
++            asset_digest: Some(format!("sha256:{:x}", Sha256::digest(bytes))),
++        }
++    }
++
++    #[test]
++    fn update_rejects_missing_digest_wrong_source_platform_or_size() {
++        let original = release_fixture(b"test-only-package");
++        assert!(expected_digest(&original).is_ok());
++        let mut bad = original.clone(); bad.asset_digest = None;
++        assert!(expected_digest(&bad).is_err());
++        let mut bad = original.clone(); bad.asset_digest = Some("sha256:invalid".into());
++        assert!(expected_digest(&bad).is_err());
++        let mut bad = original.clone(); bad.asset_url = bad.asset_url.replace("https:", "http:");
++        assert!(expected_digest(&bad).is_err());
++        let mut bad = original.clone(); bad.repo = "../../other".into();
++        assert!(expected_digest(&bad).is_err());
++        let mut bad = original.clone(); bad.asset_name = "other.zip".into();
++        assert!(expected_digest(&bad).is_err());
++        let mut bad = original.clone(); bad.asset_url.push_str("?redirect=other");
++        assert!(expected_digest(&bad).is_err());
++        for size in [0, MAX_DOWNLOAD + 1] {
++            let mut bad = original.clone(); bad.asset_size = size;
++            assert!(expected_digest(&bad).is_err());
++        }
++    }
++
++    #[test]
++    fn verifies_download_before_extraction_and_rejects_tampering_or_truncation() {
++        let good = b"test-only-package";
++        let rel = release_fixture(good);
++        let digest = expected_digest(&rel).unwrap();
++        assert_eq!(read_verified(&good[..], rel.asset_size, &digest, |_, _| {}).unwrap(), good);
++        for content in [&good[..good.len()-1], &b"test-only-packagE"[..], &b"test-only-package-too-long"[..]] {
++            assert!(read_verified(content, rel.asset_size, &digest, |_, _| {}).is_err());
++        }
++    }
++
++    #[cfg(not(target_os = "android"))]
++    fn zip_fixture(entries: &[(&str, &[u8])]) -> Vec<u8> {
++        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
++        for (name, bytes) in entries {
++            zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
++            std::io::Write::write_all(&mut zip, bytes).unwrap();
++        }
++        zip.finish().unwrap().into_inner()
++    }
++
++    #[cfg(not(target_os = "android"))]
++    #[test]
++    fn rejects_ambiguous_or_wrong_executable_in_archive() {
++        let bytes = zip_fixture(&[("unrelated.exe", b"much larger unrelated binary"),
++            ("target/nekosportsworldtool.exe", b"expected")]);
++        assert_eq!(extract_zip(&bytes).unwrap(), b"expected");
++        assert!(extract_zip(&zip_fixture(&[("unrelated.exe", b"wrong")])).is_err());
++        assert!(extract_zip(&zip_fixture(&[("a/nekosportsworldtool.exe", b"one"),
++            ("b/nekosportsworldtool.exe", b"two")])).is_err());
++        assert!(extract_zip(&zip_fixture(&[("nekosportsworldtool.exe", b"")])).is_err());
++        assert!(extract_zip(&zip_fixture(&[("../nekosportsworldtool.exe", b"bad")])).is_err());
++    }
++
++    #[cfg(not(target_os = "android"))]
++    #[test]
++    fn replacement_keeps_backup_and_refuses_to_overwrite_it() {
++        let dir = std::env::temp_dir().join(format!("neko-update-{}", uuid::Uuid::new_v4()));
++        std::fs::create_dir(&dir).unwrap();
++        let exe = dir.join("program.exe");
++        let old = dir.join("program.exe.old");
++        std::fs::write(&exe, b"original").unwrap();
++        apply_at(&exe, b"replacement").unwrap();
++        assert_eq!(std::fs::read(&exe).unwrap(), b"replacement");
++        assert_eq!(std::fs::read(&old).unwrap(), b"original");
++        assert!(apply_at(&exe, b"second-replacement").is_err());
++        assert_eq!(std::fs::read(&old).unwrap(), b"original");
++        assert_eq!(std::fs::read(&exe).unwrap(), b"replacement");
++        assert!(!dir.join("program.exe.new").exists());
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
+ 
+     #[test]
+     fn version_compare() {
+@@ -347,7 +497,7 @@
+     }
+ 
+     #[test]
+-    fn asset_pick_exact_and_fuzzy() {
++    fn asset_pick_requires_exact_name() {
+         let mk = |names: &[&str]| {
+             serde_json::json!({
+                 "assets": names.iter().map(|n| serde_json::json!({
+@@ -361,11 +511,8 @@
+         assert_eq!(exact.unwrap().name, "NekoSportsWorldTool-win-x64.zip");
+         // 桌面产物必须精确匹配
+         assert!(pick_asset(&mk(&["wrong.zip"]), "NekoSportsWorldTool-win-x64.zip").is_none());
+-        // APK 模糊匹配：先精确、再 arm64、再任意 apk
+-        let apk = pick_asset(&mk(&["NekoSportsWorldTool-0.2.5-android.2-arm64.apk"]), "NekoSportsWorldTool-android-arm64.apk");
+-        assert_eq!(apk.unwrap().name, "NekoSportsWorldTool-0.2.5-android.2-arm64.apk");
+-        let any = pick_asset(&mk(&["app-arm64.apk", "plain.apk"]), "NekoSportsWorldTool-android-arm64.apk");
+-        assert_eq!(any.unwrap().name, "app-arm64.apk");
++        assert!(pick_asset(&mk(&["app-arm64.apk", "plain.apk"]), "NekoSportsWorldTool-android-arm64.apk").is_none());
++        assert!(pick_asset(&mk(&["NekoSportsWorldTool-android-arm64.apk"]), "NekoSportsWorldTool-android-arm64.apk").is_some());
+     }
+ 
+     #[cfg(not(target_os = "android"))]

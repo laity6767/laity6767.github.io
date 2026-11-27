@@ -1,0 +1,86 @@
+{
+  "upstream": "DemaciaForge/NekoSportsWorldTool",
+  "commit": "2dbbf8ba31b996523c993e48ebdea2962bd4a91a",
+  "files": [
+    {
+      "path": "src/api/cheat.rs",
+      "original_sha256": "d766698f05763a2eac02ebb1740f86a3a6f9c04206ba3eb6f27227c63dc2b79b",
+      "patched_sha256": "2a8e7e9ce24426f75709420ca2f4af7ab38decef044fc3209aa1ae6abb93c2c2"
+    },
+    {
+      "path": "src/api/client.rs",
+      "original_sha256": "c43292a29b03d6c233cfdc6f5b86302c869fc61f65d041d8d192401aa41ae161",
+      "patched_sha256": "bc6ded6211d8ae6f8b5a4dd1ec0e5796bf3bde02fc8cd1880a508cbefe03f5b7"
+    },
+    {
+      "path": "src/api/login.rs",
+      "original_sha256": "178eba03be73f5c97f5b64e9515579bdff0db17cb131287a2cce991ca14d5678",
+      "patched_sha256": "74974fec91321d08e686882cab763219aa2fbc8906b18ff33fb8b662eeaa33a7"
+    },
+    {
+      "path": "src/api/model.rs",
+      "original_sha256": "deee9e4ee65b5386354d6de01b1bb75367177b676e09d9028dcf372df5668a88",
+      "patched_sha256": "414e76d4a6c039e484799f75b85688326bee86d55f5622736fba363526a732f1"
+    },
+    {
+      "path": "src/cli/cmds.rs",
+      "original_sha256": "6a282370a0bb380d9dbc001eea00fbb619983d2c243c7e8b4a2880f7c366e5e2",
+      "patched_sha256": "cf86092719c948ffbef5d90c1990a8c99a8a90136b5358a65cea2a074d0dee09"
+    },
+    {
+      "path": "src/cli/mod.rs",
+      "original_sha256": "7ff2fdefacd0289ec8edc5dff531f4d2d155d28d6fbf9cfec2fa37351db33658",
+      "patched_sha256": "bfc6291b40f42861c120524ff87afb72aa9ae7a8328c014002e15a4a81fa0274"
+    },
+    {
+      "path": "src/lib.rs",
+      "original_sha256": "d9e3468f00479e151b9ce012065893ca66bf44ce9f4cce490bec957d68f36fe1",
+      "patched_sha256": "dd53a9044c8413f89872667a5fda18ace64fe0e76639988243f6fd12670b4790"
+    },
+    {
+      "path": "src/secure_store.rs",
+      "original_sha256": null,
+      "patched_sha256": "0ae2488fc620a8b8a38422e4eed09f5956d11267880a82deaf662e1d759efc82"
+    },
+    {
+      "path": "src/track/wire.rs",
+      "original_sha256": "8eda7155ba5838378b211f356fe5fefd619cdfefda1e2375adfa2f4605818bb0",
+      "patched_sha256": "ea8806188dd036774f02b0ec0cbaad9d51313092c4d0b9c40aaad301aef42fd8"
+    },
+    {
+      "path": "src/ui/about.rs",
+      "original_sha256": "efbcc0530d1a2d89e3650290d99269fbf01998dc9bcd406f9cbcb2bfc2d01bbb",
+      "patched_sha256": "585ed47512e89e29424f32d2f777b200d3bba8cc86923fdf1ae8484462d9e933"
+    },
+    {
+      "path": "src/ui/data.rs",
+      "original_sha256": "c3d54227cae10826e13296a2e75c9722753b00693a78b4ee6a1f870da371c77c",
+      "patched_sha256": "08860111f73f0d410827d936f567cd363b3f2ed19227c121f954e38ad7d83f2c"
+    },
+    {
+      "path": "src/ui/jobs.rs",
+      "original_sha256": "887f6a5913ab402630e392094a9143a69b23dc390499142e94a8e762ac53a46d",
+      "patched_sha256": "ff18dac1744554ca064913934db9eca6be22bf186cbabfdcdff02e659e5d7cdf"
+    },
+    {
+      "path": "src/ui/mod.rs",
+      "original_sha256": "07b29b655b18e3b417bfc237a7d7f87c505018ce1aee90078f34a655535ee5e6",
+      "patched_sha256": "7b527910e7b6661853ace38cffa34fccac3eea8aba254a60ed1362902efdf89c"
+    },
+    {
+      "path": "src/ui/msgs.rs",
+      "original_sha256": "52081ab8e776f5a35967d39c81ad334256f744176603d77075acfdeb719fa24b",
+      "patched_sha256": "7664e41108750cd78a07980422ef88b0221438c61d2be2a3763a93e112cc0ed1"
+    },
+    {
+      "path": "src/ui/run.rs",
+      "original_sha256": "f4b00393c94a5e3449edcd8756cb9bf96a25f3c9422ac71aaf57ee1ca9180280",
+      "patched_sha256": "e8ffffe9b58be13e63e5e5a0335b8a13d7a6684f20d45fab1e0d270fac8ac9f5"
+    },
+    {
+      "path": "src/update.rs",
+      "original_sha256": "8a6c7ac609d470791b68c004e04b7a697c4572a468901e4cd404aa28f5ae556b",
+      "patched_sha256": "f13f8720da99e6bdba7caf9d22994ebd0c73c9915b8ba8628a6a29b4f0af5f15"
+    }
+  ]
+}
