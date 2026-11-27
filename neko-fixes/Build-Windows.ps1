@@ -1,4 +1,4 @@
-# Requires Windows PowerShell 5.1 and Rust MSVC (same toolchain as your last build).
+﻿# Requires Windows PowerShell 5.1 and Rust MSVC (same toolchain as your last build).
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $env:Path = (Join-Path $env:USERPROFILE ".cargo\bin") + ";" + $env:Path
