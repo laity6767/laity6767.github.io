@@ -39,6 +39,8 @@ e46c4ea maintenance: retire archive after rollback
 ```bash
 #通过<span style="color: #C4A5FF;">git ls-tree -r --name-only 0a42956</span>实现看此版本的文件
 
+![git ls-tree 命令说明](/materials/moshi-moshi/Desktop%20Screenshot%202026.jpeg)
+
 # “提交:路径”表示读取那个版本中的文件。先把线索印在终端上
 git show 0a42956:recordings/session.txt
 
