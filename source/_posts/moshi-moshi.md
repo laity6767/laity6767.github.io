@@ -14,7 +14,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 ## 1. 先看给了啥(可以用is -ia实现/也可以直接手点开)
 
-```bash
+
 #直接在文件内部空白处打开终端就好了省去了换目录的过程
 
 #发现了txt跟git
@@ -22,21 +22,21 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 于是我们想到git能找历史记录的功能
 通过<span style="color: #C4A5FF;">git log --oneline</span>实现查看git历史记录
 (历史记录的实质是不同时期保存的文件的版本)
-```
+
 
 我们得到历史记录(版本记录)：
 
-```text
+
 e46c4ea maintenance: retire archive after rollback
 0a42956 capture: retain last overnight transmission
 4d67600 init: receiver archive
-```
+
 
  `0a42956` 版本的提交说明写的是retain last overnight transmission最后一次夜间提交 这个描述很像答案于是我们优先检查他
 
 先看 `0a42956` 版本留下过哪些文件。这样可以从历史取回录音，也能保留当前目录的样子。
 
-```bash
+
 #通过<span style="color: #C4A5FF;">git ls-tree -r --name-only 0a42956</span>实现看此版本的文件
 
 ![git ls-tree 命令说明](/materials/moshi-moshi/Desktop%20Screenshot%202026.jpeg)
@@ -49,7 +49,7 @@ mkdir -p recovered
 git show 0a42956:recordings/preview.wav > recovered/preview.wav
 git show 0a42956:recordings/sealed.zip > recovered/sealed.zip
 file recovered/preview.wav
-```
+
 
 `session.txt` 写的是两道孤独的电波短暂交汇。再看 `preview.wav`，它是约 115.2 秒、24000 Hz 的单声道 PCM 录音。结合“电波”的提示，这里可以试试 SSTV（慢扫描电视）：发送端把一幅图逐行变成声音，接收端再按同样的顺序把图画回来。
 
