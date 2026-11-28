@@ -12,22 +12,19 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 [下载原始题目附件 moshi_moshi_.zip](/materials/moshi-moshi/moshi_moshi_.zip)（约 5.8 MiB）。下面的终端命令按 Kali / Linux 环境写，依次在同一个终端执行。想自己先做一遍的同学，可以在看到密码图前停下来试试。
 
-## 1. 先看 Git 里删掉了什么
+## 1. 先看给了啥(可以用is -ia实现/也可以直接手点开)
 
 ```bash
-# 在附件所在目录解压，进入题目自带的 relay 仓库
-unzip moshi_moshi_.zip
-cd relay
+#直接在文件内部空白处打开终端就好了省去了换目录的过程
 
-# -a 会显示以点开头的隐藏项，这里最值得留意的是 .git/
-ls -la
-cat README.txt cleanup.log
-
-# 从新到旧看提交；第二条的 capture 和最新一条的 retire 正好对应
-git log --oneline
+#发现了txt跟git
+先看txt得到信息被删除的提示
+于是我们想到git能找历史记录的功能
+通过<span style="color: #C4A5FF;">git log --oneline</span>实现查看git历史记录
+(历史记录的实质是不同时期保存的文件的版本)
 ```
 
-这份附件的历史很短：
+我们得到历史记录(版本记录)：
 
 ```text
 e46c4ea maintenance: retire archive after rollback
@@ -35,11 +32,12 @@ e46c4ea maintenance: retire archive after rollback
 4d67600 init: receiver archive
 ```
 
-先看 `0a42956` 留下过哪些文件。这样可以从历史取回录音，也能保留当前目录的样子。
+ `0a42956` 版本的提交说明写的是retain last overnight transmission最后一次夜间提交 这个描述很像答案于是我们优先检查他
+
+先看 `0a42956` 版本留下过哪些文件。这样可以从历史取回录音，也能保留当前目录的样子。
 
 ```bash
-# -r 递归进入子目录，--name-only 只列文件路径
-git ls-tree -r --name-only 0a42956
+#通过<span style="color: #C4A5FF;">git ls-tree -r --name-only 0a42956</span>实现看此版本的文件
 
 # “提交:路径”表示读取那个版本中的文件。先把线索印在终端上
 git show 0a42956:recordings/session.txt
