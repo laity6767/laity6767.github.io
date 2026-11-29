@@ -12,7 +12,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 [下载原始题目附件 moshi_moshi_.zip](/materials/moshi-moshi/moshi_moshi_.zip)（约 5.8 MiB）下面的终端命令按 Kali / Linux 环境写，依次在同一个终端执行。想自己先做一遍的同学，可以在看到密码图前停下来试试
 
-## 1. 先看给了啥(可以用is -ia实现/也可以直接手点开)
+## 1. 先看给了啥(可以用ls -la实现/也可以直接手点开)
 
 
 #直接在文件内部空白处打开终端就好了省去了换目录的过程
