@@ -54,7 +54,8 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 `git show 0a42956:recordings/sealed.zip > recovered/sealed.zip`
 
 
-``session.txt` 写的是两道孤独的电波短暂交汇。再看 `preview.wav`，它是约 115.2 秒、24000 Hz 的单声道 PCM 录音。结合“电波”的提示，这里可以试试 SSTV（慢扫描电视）：发送端把一幅图逐行变成声音，接收端再按同样的顺序把图画回来`
+`session.txt 写的是两道孤独的电波短暂交汇。再看 `preview.wav`，它是约 115.2 秒、24000 Hz 的单声道 PCM 录音。结合“电波”的提示，这里可以试试 SSTV（慢扫描电视）：发送端把一幅图逐行变成声音，接收端再按同样`
+`的顺序把图画回来`
 
 ## 2. 在 QSSTV 里把声音收成一张图
 
@@ -89,7 +90,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 ## 3. Stereo.wav 要看频率，还要分左右
 
-`解出来的 `Stereo.wav` `Stereo` 是“立体声”的意思。这个名字提示你留意左右两个声道，但光凭文件名，还不能断定里面藏了字`
+`解出来 Stereo.wav 的Stereo 是“立体声”的意思。这个名字提示你留意左右两个声道，但光凭文件名，还不能断定里面藏了字`
 `所以我们进行一次尝试将他转为频谱图`
 
 `通过<span style="color: #C4A5FF;">audacity</span>打开audacity(废话hhh）`
