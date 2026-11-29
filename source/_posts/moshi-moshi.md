@@ -20,7 +20,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 #发现了txt跟git
 `先看txt得到信息被删除的提示`
 `于是我们想到git能找历史记录的功能`
-通过<span style="color: #C4A5FF;">git log --oneline</span>实现查看git历史记录
+通过<code style="color: #C4A5FF;">git log --oneline</code>实现查看git历史记录
 `(历史记录的实质是不同时期保存的文件的版本)`
 
 
@@ -37,7 +37,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 `先看 0a42956 版本留下过哪些文件。这样可以从历史取回录音，也能保留当前目录的样子`
 
 
-#通过<span style="color: #C4A5FF;">git ls-tree -r --name-only 0a42956</span>实现看此版本的文件
+#通过<code style="color: #C4A5FF;">git ls-tree -r --name-only 0a42956</code>实现看此版本的文件
 
 ![git ls-tree 命令说明](/materials/moshi-moshi/Desktop%20Screenshot%202026.jpeg)
 
@@ -65,7 +65,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 `我在文件输入这一步遇到了 `Format not supported`。我们得知QSSTV只接收48000hz的音频于是我们需要利用指令转换`
 
-通过<span style="color: #C4A5FF;">ffmpeg -i recovered/preview.wav -ar 48000 -ac 1 -c:a pcm_s16le -fflags +bitexact recovered/preview_48k.wav</span>实现转换
+通过<code style="color: #C4A5FF;">ffmpeg -i recovered/preview.wav -ar 48000 -ac 1 -c:a pcm_s16le -fflags +bitexact recovered/preview_48k.wav</code>实现转换
 
 ![FFmpeg 将音频从 24000 Hz 转为 48000 Hz 的命令说明](/materials/moshi-moshi/Desktop%20Screenshot%202026.jpeg)
 
@@ -93,7 +93,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 `解出来 Stereo.wav 的Stereo 是“立体声”的意思。这个名字提示你留意左右两个声道，但光凭文件名，还不能断定里面藏了字`
 `所以我们进行一次尝试将他转为频谱图`
 
-通过<span style="color: #C4A5FF;">audacity</span>打开audacity(废话hhh）
+通过<code style="color: #C4A5FF;">audacity</code>打开audacity(废话hhh）
 
 ![我的 Audacity 截图：同一条 Stereo 音轨内有上下两排波形](/materials/moshi-moshi/03-audacity-wave.png)
 
