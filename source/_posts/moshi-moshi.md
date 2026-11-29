@@ -48,11 +48,12 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 `recordings/session.txt`
 
 # 新建一个文件夹将他们全都提出来
-`mkdir -p recovered`
-`git show 0a42956:recordings/session.txt > recovered/session.txt`
-`git show 0a42956:recordings/preview.wav > recovered/preview.wav`
-`git show 0a42956:recordings/sealed.zip > recovered/sealed.zip`
+<code style="color: #C4A5FF;">mkdir -p recovered</code>
+<code style="color: #C4A5FF;">git show 0a42956:recordings/session.txt > recovered/session.txt</code>
+<code style="color: #C4A5FF;">git show 0a42956:recordings/preview.wav > recovered/preview.wav</code>
+<code style="color: #C4A5FF;">git show 0a42956:recordings/sealed.zip > recovered/sealed.zip</code>
 
+![创建 recovered 文件夹并从 Git 旧版本提取文件的命令说明](/materials/moshi-moshi/git-recover-files.png)
 
 `session.txt 写的是两道孤独的电波短暂交汇。再看 `preview.wav`，它是约 115.2 秒、24000 Hz 的单声道 PCM 录音。结合“电波”的提示，这里可以试试 SSTV（慢扫描电视）：发送端把一幅图逐行变成声音，接收端再按同样`
 `的顺序把图画回来`
@@ -72,7 +73,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 # 打开慢扫描电视接收软件
 `qsstv`
 
-`在我用的 QSSTV 9.5.8 里，进入 **Options → Configuration → Sound**，把 **Input** 设成 **From file**。回到 **Receive**，模式选 **Auto**，开始接收时选择 `preview_48k.wav`。图像逐行出现后，最重要的是中间那条白底文字`
+`在我用的 QSSTV 9.5.8 里，进入 Options → Configuration → Sound，把 Input 设成 From file 回到 Receive，模式选 Auto，开始接收时选择 `preview_48k.wav`。图像逐行出现后，最重要的是中间那条白底文字`
 
 ![我的 QSSTV 解码截图：接收区出现 COSMIC CALL 卡片和区分大小写的密码](/materials/moshi-moshi/02-qsstv-password.png)
 
