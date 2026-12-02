@@ -1,5 +1,6 @@
 ---
-title: "面具（待修改）"
+title: "面具"
+cover: "alan-walker"
 date: "2026-12-02"
 slug: "mianju"
 categories: ["个人手记"]
@@ -10,6 +11,8 @@ description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在�
 <style>.bodycopy code { color: #C4A5FF; overflow-wrap: anywhere; white-space: pre-wrap; }.bodycopy img { max-width: 100%; height: auto; }</style>
 
 这次做的是 CTF² 的《面具下的flag》直接从vmdk开始，这道题其实很简单就是一个磁盘取证加两个解密，重点是记一下指令
+
+[下载原题附件 mianju.zip](/materials/mianju/mianju.zip)（约 594 KiB）。解压后先看到一张 mianju.jpg，图片里藏着 flag.vmdk。下面从拿到这个磁盘镜像开始记。
 
 ## 1. VMDK
 
@@ -142,3 +145,5 @@ description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在�
 回头再看答案，N7F5 像 NTFS，AD5 像 ADS，刚好就是这题藏第二段用的东西。下次再看到文件名后面多出一个冒号，我知道要多看一行了。
 
 题库入口和同名旧题的复盘放在这里。旧题的附件从一张 JPG 开始，这篇是从我笔记里的 VMDK 接着往下做的。[CTF² 题库](https://ctf2.dasctf.com/dashboard/practice) · [旧题解码记录](https://githubwyb.github.io/bookPages/docs/ctf/buuctf/misc/面具下的flag/)
+
+封面是 Alan Walker 接受 Dance-Charts 采访时的照片，由 Maximilian Wild 拍摄，本站转为 WebP 展示。[照片原页](https://commons.wikimedia.org/wiki/File:Alan_Walker.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
