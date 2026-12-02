@@ -9,9 +9,9 @@ description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在�
 
 <style>.bodycopy code { color: #C4A5FF; overflow-wrap: anywhere; white-space: pre-wrap; }.bodycopy img { max-width: 100%; height: auto; }</style>
 
-这次做的是 CTF² 的《面具下的flag》。我从桌面上的 flag.vmdk 开始记。做到后面我截了一张图，里面明明有个文件叫 where_is_flag_part_two.txt，翻译过来就是“第二段 flag 在哪”。那直接把这行提出来就行了吗？先记着这个问题，我们等会儿回来看。
+这次做的是 CTF² 的《面具下的flag》直接从vmdk开始，这道题其实很简单就是一个磁盘取证加两个解密，重点是记一下指令
 
-## 1. 先看给了啥
+## 1. VMDK
 
 先给这题建个文件夹，把桌面上的附件复制一份进来。下面几行在 Kali 的同一个终端里敲。
 
@@ -45,7 +45,7 @@ description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在�
 
 这行我单独记一下。中间那个是小写字母 **l**，意思是列出里面有什么。如果直接在 `7z` 后面写文件名，它会把文件名当成要执行的子命令，于是就有了我截图里的 **Unsupported command**。
 
-## 2. 转成 raw，记住分区从哪开始
+## 2. 转成 raw，记住分区从哪开始(raw的可读性最强因此转为raw格式)(常规)
 
 `qemu-img convert -f vmdk -O raw flag.vmdk flag.raw`
 
@@ -57,7 +57,7 @@ description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在�
 
 ![ls：列文件信息。；-l：用长格式，能看到文件大小。；-h：把大小换成 K、M 这样的单位，方便读。；flag.raw：只看刚生成的镜像。](/materials/mianju/cmd-08.png)
 
-`mmls flag.raw`
+`mmls flag.raw`(文件名要用刚刚转过来时取得名字)
 
 ![mmls：列出磁盘的分区布局。；flag.raw：刚转好的整盘镜像。找到目标分区，往左对着 Start 那列看，记下起始扇区号。](/materials/mianju/cmd-09.png)
 
