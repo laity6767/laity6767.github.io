@@ -41,11 +41,12 @@
 
 .cover-gallery {position:relative;isolation:isolate}
 .cover-effects {position:absolute;width:0;height:0;pointer-events:none}
-.cover-optics {filter:url(#cover-lens)}
+.cover-viewport {position:relative;transform-style:preserve-3d}
 .cover-focus {
   position:absolute;left:50%;top:50%;width:calc(var(--radius)*1.25);height:calc(var(--radius)*.95);
-  transform:translate(-50%,-50%);pointer-events:none;z-index:2;
+  transform:translate3d(-50%,-50%,0);pointer-events:none;
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  backdrop-filter:url(#cover-lens) blur(3px);
   -webkit-mask-image:radial-gradient(ellipse,#000 8%,#000c 32%,transparent 72%);
   mask-image:radial-gradient(ellipse,#000 8%,#000c 32%,transparent 72%);
 }
