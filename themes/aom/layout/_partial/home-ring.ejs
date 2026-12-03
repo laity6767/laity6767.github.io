@@ -4,7 +4,7 @@ const articles = site.posts.sort('date', -1).limit(30).toArray();
 const covers = {earth:'earth',server:'server',terminal:'server','moshi-alien':'moshi-portrait','alan-walker':'alan-walker'};
 const count = articles.length ? Math.ceil(30 / articles.length) * articles.length : 0;
 %>
-<link rel="stylesheet" href="<%= url_for('home-ring.css') %>">
+<link rel="stylesheet" href="<%= url_for('home-ring.css') %>?v=white-green-1">
 <section class="cover-gallery" aria-label="文章封面">
   <div class="cover-viewport">
     <div class="cover-camera"><div class="cover-turntable"><div class="cover-deck">

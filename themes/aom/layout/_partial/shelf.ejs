@@ -5,7 +5,7 @@ const groups = Object.entries(config.category_map).map(([name, slug]) => {
 });
 const group = groups.find(g => g.name === initialCategory) || groups.find(g => g.slug === 'journal') || groups[0];
 %>
-<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>">
+<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=white-green-1">
 <section id="archive-shelf" class="container shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
   <div class="shelf-head">
     <h2>分类档案架</h2>
@@ -31,7 +31,7 @@ const group = groups.find(g => g.name === initialCategory) || groups.find(g => g
       <a href="<%= url_for(post.path) %>" data-description="<%= post.description || '' %>" data-date="<%= date(post.date,'YYYY.MM.DD') %>" data-title="<%= post.title %>"><small><%= String(i + 1).padStart(2,'0') %></small> <%= post.title %></a>
     <% }); %>
     </div>
-    <script type="module" src="<%= url_for('archive-shelf.js') %>?v=folio-1"></script>
+    <script type="module" src="<%= url_for('archive-shelf.js') %>?v=white-green-1"></script>
   <% } else { %>
     <div class="shelf-empty"><strong><%= group.name %></strong><p>这个分类还没有文章。</p></div>
   <% } %>

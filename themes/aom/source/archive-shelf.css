@@ -36,8 +36,8 @@
 }
 .shelf-tabs [aria-current],
 .shelf-records [aria-current] {
-  background: var(--lime);
-  color: #15200e;
+  background: var(--mint);
+  color: var(--on-mint);
   border-color: var(--lime);
 }
 .shelf small {
@@ -49,14 +49,14 @@
   grid-template-columns: minmax(0, 1.8fr) minmax(210px, 1fr);
   overflow: hidden;
   border: 1px solid var(--line);
-  background: #14191a;
+  background: var(--card);
   border-radius: 7px;
 }
 .shelf-stage {
   position: relative;
   min-height: 310px;
   aspect-ratio: 2.15;
-  background: #1b2627;
+  background: #f4f8f4;
   overflow: hidden;
 }
 .shelf-stage canvas {
@@ -76,8 +76,8 @@
   pointer-events: none;
   left: 16px;
   padding: 4px 8px;
-  color: #cfdbd5;
-  background: #172020dc;
+  color: var(--text);
+  background: #fffffff0;
   font: 13px var(--mono);
 }
 .shelf-code {
@@ -118,12 +118,12 @@
   border-radius: 4px;
 }
 .shelf-toggle {
-  color: #162518;
-  background: var(--lime);
+  color: var(--on-mint);
+  background: var(--mint);
   font: inherit;
 }
 .shelf-toggle:hover {
-  background: #d0ffad;
+  background: #bce3bd;
 }
 .shelf-read {
   color: var(--lime);
@@ -188,8 +188,8 @@
   transition: background 0.17s;
 }
 .shelf-records button[aria-current] {
-  color: #15200e;
-  background: var(--lime);
+  color: var(--on-mint);
+  background: var(--mint);
 }
 .shelf-records button:disabled {
   opacity: 0.55;

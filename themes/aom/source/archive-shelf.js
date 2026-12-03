@@ -230,7 +230,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
         h * 0.52 + s * ((-si * x + co * z) * se - (y - aimY) * ce),
       ];
     }
-    ctx.fillStyle = "#f1eee6";
+    ctx.fillStyle = "#f4f8f4";
     ctx.fillRect(0, 0, w, h);
     const pose = yaw.toFixed(2) + "/" + el.toFixed(2);
     if (pose !== poseKey) {

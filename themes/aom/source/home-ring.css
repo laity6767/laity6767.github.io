@@ -1,9 +1,9 @@
 .cover-gallery {
-  --paper:#f5f4f0;
+  --paper:var(--bg);
   --radius:clamp(105px,27vw,285px);
   --card-w:clamp(60px,13.7vw,137px);
   --card-h:calc(var(--card-w)*1.27);
-  color:#252620;background:var(--paper);overflow:hidden;
+  color:var(--text);background:var(--paper);overflow:hidden;
 }
 .cover-viewport {
   height:clamp(310px,60svh,660px);display:grid;place-items:center;
@@ -19,12 +19,12 @@
   position:absolute;display:block;width:var(--card-w);height:var(--card-h);
   top:calc(var(--card-h)*-.5);left:calc(var(--card-w)*-.5);
   transform:rotateY(var(--bearing)) translateZ(var(--radius)) rotateY(82deg);
-  --stock:#e9e9dc;--ink:#232621;
+  --stock:#edf6eb;--ink:var(--text);
 }
-.tone-1 {--stock:#984436;--ink:#fff4dd}
-.tone-2 {--stock:#20363f;--ink:#eff5e9}
-.tone-3 {--stock:#d5dcd2;--ink:#1d3522}
-.tone-4 {--stock:#344db0;--ink:#fff1da}
+.tone-1 {--stock:#c4e9bc}
+.tone-2 {--stock:#a6ceb2}
+.tone-3 {--stock:#f7fbf7}
+.tone-4 {--stock:#d9eddb}
 .cover-print {
   position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;
   display:flex;flex-direction:column;gap:5%;padding:8% 7%;
