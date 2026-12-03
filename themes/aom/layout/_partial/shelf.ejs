@@ -5,9 +5,10 @@ const groups = Object.entries(config.category_map).map(([name, slug]) => {
 });
 const group = groups.find(g => g.name === initialCategory) || groups.find(g => g.slug === 'journal') || groups[0];
 %>
-<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=responsive-1">
+<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>">
 <section id="archive-shelf" class="container shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
   <div class="shelf-head">
+    <h2>分类档案架</h2>
     <div class="shelf-tabs" role="group" aria-label="选择分类">
       <% for (const g of groups) { %>
         <a href="<%= url_for('categories/' + g.slug + '/') %>#archive-shelf" <%- g === group ? 'aria-current="true"' : '' %>><%= g.name %> <small><%= g.posts.length %></small></a>
@@ -21,7 +22,6 @@ const group = groups.find(g => g.name === initialCategory) || groups.find(g => g
         <span class="shelf-code"></span><span class="shelf-hint">左右滑动或点选档案</span>
       </div>
       <div class="shelf-info">
-        <select class="shelf-picker" aria-label="选择文章"></select>
         <div aria-live="polite"><span class="shelf-counter"></span><h3></h3><p class="shelf-desc"></p></div>
         <div class="shelf-actions"><button type="button" class="shelf-toggle">抽取档案</button><a class="shelf-read" hidden>阅读原文</a></div>
       </div>
@@ -31,10 +31,8 @@ const group = groups.find(g => g.name === initialCategory) || groups.find(g => g
       <a href="<%= url_for(post.path) %>" data-description="<%= post.description || '' %>" data-date="<%= date(post.date,'YYYY.MM.DD') %>" data-title="<%= post.title %>"><small><%= String(i + 1).padStart(2,'0') %></small> <%= post.title %></a>
     <% }); %>
     </div>
-
+    <script type="module" src="<%= url_for('archive-shelf.js') %>?v=folio-1"></script>
   <% } else { %>
     <div class="shelf-empty"><strong><%= group.name %></strong><p>这个分类还没有文章。</p></div>
   <% } %>
 </section>
-
-<script type="module" src="<%= url_for('archive-shelf.js') %>?v=responsive-1"></script>

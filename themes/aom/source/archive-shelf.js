@@ -32,7 +32,6 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
     raf = 0,
     last = 0,
     hits = [];
-  const compact = matchMedia("(max-width: 700px)");
   const reduced = matchMedia("(prefers-reduced-motion:reduce)");
   const smooth = (t) => t * t * (3 - 2 * t),
     clamp = (t) => Math.max(0, Math.min(1, t)),
@@ -114,20 +113,13 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
   });
   const read = find(".shelf-read"),
     action = find(".shelf-toggle");
-  const picker = find(".shelf-picker");
-  items.forEach((item, index) => picker.add(new Option(item.title, String(index))));
-  picker.addEventListener("change", () => select(picker.selectedIndex));
-
   function ui() {
-    picker.selectedIndex = chosen;
-    shelf.classList.toggle("is-extracted", detail);
     const a = items[chosen];
     find(".shelf-code").textContent =
       "AOM / " + shelf.dataset.series.toUpperCase() + " / " + serial(chosen);
     find(".shelf-hint").textContent = detail
       ? "左右拖动查看侧面"
       : "滚轮 / 滑动选档 · 点按抽取";
-    find(".shelf-counter").hidden = !detail;
     find(".shelf-counter").textContent =
       a.date + "  /  " + (chosen + 1) + " OF " + items.length;
     find(".shelf-info h3").textContent = a.title;
@@ -163,7 +155,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
   }
   action.addEventListener("click", toggle);
   shelf.addEventListener("keydown", (e) => {
-    if (e.target === picker || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       const step = e.key === "ArrowLeft" ? -1 : 1;
@@ -207,7 +199,6 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
   }
   function frame(now) {
     raf = 0;
-    if (!w || !h) return;
     const dt = Math.min(0.06, (now - (last || now - 16)) / 1000);
     last = now;
     const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
@@ -226,7 +217,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
       ce = Math.cos(el),
       se = Math.sin(el);
     const s = mix(
-      compact.matches ? Math.min(w / 8.6, h / 5.4) : Math.min(w / 17, h / 8.5),
+      w >= 560 ? Math.min(w / 15.8, h / 8.2) : Math.min(w / 10.4, h / 6.3),
       Math.min(w / 5.5, h / 3.7),
       focus,
     );
@@ -262,11 +253,10 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
     const sorted = [...visible];
     const nearest = Math.round(trackZ / 0.95);
     // The middle rail holds the articles. The side rails contain unlabelled storage media.
-    const lanes = compact.matches ? 1 : 3;
-    const depth = compact.matches ? 6 : 18;
+    const lanes = w >= 560 ? 3 : 2;
     for (let lane = -lanes; lane <= lanes; lane++) {
       const x = lane * 4.62;
-      for (let slot = nearest - depth; slot <= nearest + depth; slot++) {
+      for (let slot = nearest - 16; slot <= nearest + 16; slot++) {
         const step = lane === 0 ? 0.95 : 0.58;
         const z =
           lane === 0
