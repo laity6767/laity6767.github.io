@@ -1,0 +1,25 @@
+<%
+const profile = site.data.profile;
+const articles = site.posts.sort('date', -1).limit(30).toArray();
+const covers = {earth:'earth',server:'server',terminal:'server','moshi-alien':'moshi-portrait','alan-walker':'alan-walker'};
+const count = articles.length ? Math.ceil(30 / articles.length) * articles.length : 0;
+%>
+<link rel="stylesheet" href="<%= url_for('home-ring.css') %>">
+<section class="cover-gallery" aria-label="文章封面">
+  <div class="cover-viewport">
+    <div class="cover-camera"><div class="cover-turntable"><div class="cover-deck">
+      <% for (let i=0;i<count;i++) { const post=articles[i%articles.length]; %>
+        <a class="cover-leaf tone-<%= i%5 %>" href="<%= url_for(post.path) %>" aria-label="<%= post.title %>" <% if(i>=articles.length){ %>tabindex="-1" aria-hidden="true"<% } %> style="--bearing:<%= (i*360/count).toFixed(2) %>deg;--lag:<%= Math.round(i/count*260) %>ms">
+          <% for(const side of ['front','back']) { %><span class="cover-print <%= side %>" aria-hidden="true">
+            <b><%= post.title %></b><img src="<%= url_for('assets/'+(covers[post.cover]||'earth')+'.webp') %>" alt="" draggable="false">
+          </span><% } %>
+        </a>
+      <% } %>
+    </div></div></div>
+  </div>
+  <div class="container cover-caption">
+    <div><h1><%= profile.name %></h1><small><%= profile.english %></small></div>
+    <% if (articles.length) { %><a href="<%= url_for(articles[0].path) %>">阅读最新文章</a><% } %>
+  </div>
+</section>
+<script type="module" src="<%= url_for('home-ring.js') %>"></script>

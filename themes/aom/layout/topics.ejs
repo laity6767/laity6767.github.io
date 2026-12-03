@@ -1,5 +1,8 @@
 <% if (page.title === '分类') { %>
   <%- partial('_partial/shelf', { initialCategory: '个人手记' }) %>
+  <% const journal = site.categories.findOne({name:'个人手记'}); if (journal) { %>
+    <%- partial('_partial/category-posts', {heading:journal.name, records:journal.posts.sort('date', -1)}) %>
+  <% } %>
 <% } else { %>
   <div class="container columns"><section><h1 class="page-title"><%= page.title %></h1>
     <% site.tags.each(t => { %><a class="indexitem" href="<%= url_for(t.path) %>"># <%= t.name %></a><% }) %>
