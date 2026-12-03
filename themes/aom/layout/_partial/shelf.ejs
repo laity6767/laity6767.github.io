@@ -5,10 +5,9 @@ const groups = Object.entries(config.category_map).map(([name, slug]) => {
 });
 const group = groups.find(g => g.name === initialCategory) || groups.find(g => g.slug === 'journal') || groups[0];
 %>
-<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=directory-1">
-<section class="shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
+<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=shelf-first-1">
+<section id="archive-shelf" class="container shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
   <div class="shelf-head">
-
     <div class="shelf-tabs" role="group" aria-label="选择分类">
       <% for (const g of groups) { %>
         <a href="<%= url_for('categories/' + g.slug + '/') %>#archive-shelf" <%- g === group ? 'aria-current="true"' : '' %>><%= g.name %> <small><%= g.posts.length %></small></a>
@@ -37,4 +36,4 @@ const group = groups.find(g => g.name === initialCategory) || groups.find(g => g
   <% } %>
 </section>
 
-<script type="module" src="<%= url_for('archive-shelf.js') %>?v=directory-1"></script>
+<script type="module" src="<%= url_for('archive-shelf.js') %>?v=shelf-first-1"></script>

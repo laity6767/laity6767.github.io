@@ -1,5 +1,5 @@
 <% if (page.title === '分类') { %>
-  <%- partial('_partial/directory', {heading:'文章分类', category:null, records:site.posts.sort('date', -1)}) %>
+  <%- partial('_partial/shelf', {initialCategory:'个人手记'}) %>
 <% } else { %>
   <div class="container directory"><section><h1 class="page-title"><%= page.title %></h1>
     <% site.tags.each(t => { %><a class="indexitem" href="<%= url_for(t.path) %>"># <%= t.name %></a><% }) %>

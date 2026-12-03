@@ -1,2 +1,1 @@
-<% const p=site.data.profile, first=site.posts.sort('date',-1).first(); %><section class="hero directory-hero"><div class="container heroin"><div class="eyebrow"><i></i><%= p.kicker %></div><div class="directory-wordmark"><%= p.name %></div><div class="english-name"><%= p.english %></div><p><%= p.intro %></p><% if(first){ %><a class="primary" href="<%= url_for(first.path) %>">阅读最新文章</a><% } %></div></section>
-<%- partial('_partial/directory', {heading:'最新文章', category:null, records:page.posts}) %>
+<%- partial('_partial/shelf', {initialCategory: '个人手记'}) %>

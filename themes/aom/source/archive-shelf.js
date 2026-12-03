@@ -1,14 +1,7 @@
 import { renderDossier } from "./glass-dossier.js?v=folio-1";
 (() => {
   "use strict";
-  const disclosure = document.querySelector("#archive-shelf");
-  if (!disclosure) return;
-  function followShelfLink() {
-    if (location.hash === "#archive-shelf") disclosure.open = true;
-  }
-  followShelfLink();
-  window.addEventListener("hashchange", followShelfLink);
-  const shelf = disclosure.querySelector(".shelf");
+  const shelf = document.querySelector("#archive-shelf");
   if (!shelf) return;
   const canvas = shelf.querySelector("canvas");
   if (!canvas || !window.ResizeObserver) return;
@@ -127,6 +120,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
     find(".shelf-hint").textContent = detail
       ? "左右拖动查看侧面"
       : "滚轮 / 滑动选档 · 点按抽取";
+    find(".shelf-counter").hidden = !detail;
     find(".shelf-counter").textContent =
       a.date + "  /  " + (chosen + 1) + " OF " + items.length;
     find(".shelf-info h3").textContent = a.title;
@@ -206,7 +200,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
   }
   function frame(now) {
     raf = 0;
-    if (!disclosure.open || !w || !h) return;
+    if (!w || !h) return;
     const dt = Math.min(0.06, (now - (last || now - 16)) / 1000);
     last = now;
     const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
@@ -422,7 +416,6 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
     else select(hit.id);
   });
   find(".shelf-view").hidden = false;
-  disclosure.addEventListener("toggle", () => { if (disclosure.open) resize(); });
   new ResizeObserver(resize).observe(canvas);
   ui();
   resize();
