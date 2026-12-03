@@ -6,6 +6,7 @@ const bubbles = Array.from(field.querySelectorAll("a"), (link) => ({
   pace: 0.6 + Math.random() * 0.7,
 }));
 let width, height, previous = 0, frameId = 0;
+let ocean;
 let grip = null, tap = null, opening = null;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -14,6 +15,7 @@ function bound(b) {
   b.y = clamp(b.y, b.radius + 3, height - b.radius - 3);
 }
 function paint(b) {
+  if (reduced.matches) ocean?.invalidate();
   b.link.style.transform = 'translate3d(' + (b.x - b.radius) + 'px,' + (b.y - b.radius) + 'px,0)';
 }
 function layout() {
@@ -73,6 +75,7 @@ function motion() {
 }
 function ripple(x, y, size) {
   if (reduced.matches) return;
+  ocean?.disturb(x,y,opening ? .19 : .065);
   const ring = document.createElement('i');
   ring.className = 'pond-ripple';
   ring.setAttribute('aria-hidden', 'true');
@@ -111,10 +114,10 @@ for (const b of bubbles) {
     if (moved) return;
     const now = performance.now();
     b.holdUntil = now + 480;
-    if (tap?.b === b && now - tap.at < 460 && Math.hypot(e.clientX - tap.x,e.clientY - tap.y) < 24) {
+    if (tap?.b === b && e.timeStamp - tap.at < 460 && Math.hypot(e.clientX - tap.x,e.clientY - tap.y) < 24) {
       tap = null;
       burst(b);
-    } else tap = {b, at:now, x:e.clientX, y:e.clientY};
+    } else tap = {b, at:e.timeStamp, x:e.clientX, y:e.clientY};
   });
   el.addEventListener('lostpointercapture', () => { if (grip?.b === b) { grip = null; tap = null; } });
   el.addEventListener('click', e => {
@@ -133,3 +136,30 @@ window.addEventListener('pageshow', () => {
   opening = null; grip = null; tap = null; motion();
 });
 motion();
+
+const pond = field.closest(".pond");
+let fallbackVideo;
+function useRecordedWaves() {
+  if (reduced.matches || fallbackVideo) return;
+  const video = document.createElement("video");
+  video.muted = video.loop = video.playsInline = true;
+  video.src = new URL("assets/pond-swell.mp4", import.meta.url).href;
+  fallbackVideo = video;
+  pond.querySelector(".pond-surface").prepend(video);
+  const playback = () => {
+    if (document.hidden || reduced.matches || pond.classList.contains("ocean-ready")) video.pause();
+    else video.play().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", playback);
+  reduced.addEventListener("change", playback);
+  pond.addEventListener("ocean-restored", playback);
+  playback();
+}
+pond.addEventListener("ocean-lost", useRecordedWaves);
+import("./pond-scene.js?v=ocean-1")
+  .then(module => module.startOcean(pond, bubbles, reduced))
+  .then(scene => { ocean = scene; })
+  .catch(() => {
+    useRecordedWaves();
+    reduced.addEventListener("change", useRecordedWaves);
+  });

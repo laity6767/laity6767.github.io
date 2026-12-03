@@ -3,11 +3,11 @@
   background:#10343c; color:#f1ffff; padding-bottom:2.6rem;
 }
 .pond-surface {
-  position:absolute; inset:-3%; z-index:-1; pointer-events:none;
+  position:absolute; inset:0; z-index:-1; pointer-events:none;
   background:linear-gradient(160deg,transparent 40%,#051a2390),url("assets/pond-water.webp") center / cover;
-  animation:water-drift 22s ease-in-out infinite alternate;
+
 }
-@keyframes water-drift { to {transform:translate(1.4%,1%) scale(1.025)} }
+
 .pond-field {
   position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
   min-height:26rem; gap:1rem; padding:1rem; box-sizing:border-box;
@@ -47,3 +47,23 @@
 @keyframes pond-ring { from {transform:translate(-50%,-50%) scale(.55);opacity:.8} to {transform:translate(-50%,-50%) scale(2.4);opacity:0} }
 #pond-guide { position:absolute; bottom:.65rem; width:100%; margin:0; text-align:center; font-size:.875rem; color:#e1efee; pointer-events:none; }
 @media (prefers-reduced-motion:reduce) { .pond-surface,.pond-ripple { animation:none; } .pond-bubble.is-burst { transition:none; } }
+
+.pond-surface video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.pond:not(.ocean-ready) .pond-surface canvas,.ocean-ready .pond-surface video { visibility:hidden; }
+.pond-surface canvas { width:100%; height:100%; display:block; }
+.pond-bubble {
+  background:radial-gradient(ellipse at 30% 17%,#fff9,transparent 17%),
+    radial-gradient(circle at 45% 45%,#22445255 30%,transparent 70%),
+    conic-gradient(from var(--film-angle,40deg),#f19fe5a8,#ffc470aa,#96f7d9ab,#719de4cc,#d894f2aa,#f19fe5a8);
+}
+.pond-bubble:nth-child(3n+2) { --film-angle:160deg; }
+.pond-bubble:nth-child(3n) { --film-angle:280deg; }
+.ocean-ready .pond-bubble { background:transparent; border-color:transparent; box-shadow:none; }
+
+.pond-bubble span { text-shadow:0 1px 3px #0c182a,0 1px 7px #0a1829; }
+#pond-guide { bottom:0; padding:1.1rem 0 .65rem; background:linear-gradient(transparent,#092239a6); }
+.ocean-ready .pond-bubble::before {
+  display:block; inset:3%; border-top:2px solid #fff9; border-right:none;
+  mask-image:linear-gradient(110deg,#000 9%,transparent 58%);
+}
+.pond-bubble { padding: .7rem .4rem; }
