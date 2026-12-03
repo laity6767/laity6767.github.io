@@ -1,7 +1,14 @@
 import { renderDossier } from "./glass-dossier.js?v=folio-1";
 (() => {
   "use strict";
-  const shelf = document.querySelector("#archive-shelf");
+  const disclosure = document.querySelector("#archive-shelf");
+  if (!disclosure) return;
+  function followShelfLink() {
+    if (location.hash === "#archive-shelf") disclosure.open = true;
+  }
+  followShelfLink();
+  window.addEventListener("hashchange", followShelfLink);
+  const shelf = disclosure.querySelector(".shelf");
   if (!shelf) return;
   const canvas = shelf.querySelector("canvas");
   if (!canvas || !window.ResizeObserver) return;
@@ -199,6 +206,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
   }
   function frame(now) {
     raf = 0;
+    if (!disclosure.open || !w || !h) return;
     const dt = Math.min(0.06, (now - (last || now - 16)) / 1000);
     last = now;
     const k = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
@@ -414,6 +422,7 @@ import { renderDossier } from "./glass-dossier.js?v=folio-1";
     else select(hit.id);
   });
   find(".shelf-view").hidden = false;
+  disclosure.addEventListener("toggle", () => { if (disclosure.open) resize(); });
   new ResizeObserver(resize).observe(canvas);
   ui();
   resize();

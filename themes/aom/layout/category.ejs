@@ -1,2 +1,1 @@
-<%- partial('_partial/shelf', {initialCategory: page.category}) %>
-<div class="container columns"><section><h1 class="page-title"><%= is_tag()?'# '+page.tag:is_category()?page.category:'文章归档' %></h1><%- partial('_partial/list',{posts:page.posts}) %></section><%- partial('_partial/sidebar') %></div>
+<%- partial('_partial/directory', {heading:page.category, category:page.category, records:page.posts}) %>

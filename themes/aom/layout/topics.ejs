@@ -1,7 +1,7 @@
 <% if (page.title === '分类') { %>
-  <%- partial('_partial/shelf', { initialCategory: '个人手记' }) %>
+  <%- partial('_partial/directory', {heading:'文章分类', category:null, records:site.posts.sort('date', -1)}) %>
 <% } else { %>
-  <div class="container columns"><section><h1 class="page-title"><%= page.title %></h1>
+  <div class="container directory"><section><h1 class="page-title"><%= page.title %></h1>
     <% site.tags.each(t => { %><a class="indexitem" href="<%= url_for(t.path) %>"># <%= t.name %></a><% }) %>
-  </section><%- partial('_partial/sidebar') %></div>
+  </section></div>
 <% } %>

@@ -53,6 +53,8 @@
   border-radius: 7px;
 }
 .shelf-stage {
+  min-width: 0;
+  width: 100%;
   position: relative;
   min-height: 310px;
   aspect-ratio: 2.15;
