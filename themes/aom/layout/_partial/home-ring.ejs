@@ -3,9 +3,19 @@ const articles = site.posts.sort('date', -1).limit(30).toArray();
 const covers = {earth:'earth',server:'server',terminal:'server','moshi-alien':'moshi-portrait','alan-walker':'alan-walker'};
 const count = articles.length ? Math.ceil(30 / articles.length) * articles.length : 0;
 %>
-<link rel="stylesheet" href="<%= url_for('home-ring.css') %>?v=ring-only-1">
+<link rel="stylesheet" href="<%= url_for('home-ring.css') %>?v=vortex-1">
 <section class="cover-gallery" aria-label="文章封面">
-  <div class="cover-viewport">
+  <svg class="cover-effects" aria-hidden="true" width="0" height="0">
+    <defs><filter id="cover-lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feImage href="<%= url_for('assets/ring-lens.png') %>" preserveAspectRatio="none" result="pull"/>
+      <feDisplacementMap in="SourceGraphic" in2="pull" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+    </filter></defs>
+  </svg>
+  <div class="cover-prologue" aria-hidden="true">
+    <span class="cover-mark"><img src="<%= url_for('assets/orbit.svg') %>" alt=""></span>
+    <div class="cover-intro-type"><b><%= site.data.profile.name %></b><span><%= site.data.profile.english %></span></div>
+  </div>
+  <div class="cover-optics"><div class="cover-viewport">
     <div class="cover-camera"><div class="cover-turntable"><div class="cover-deck">
       <% for (let i=0;i<count;i++) { const post=articles[i%articles.length]; %>
         <a class="cover-leaf tone-<%= i%5 %>" href="<%= url_for(post.path) %>" aria-label="<%= post.title %>" <% if(i>=articles.length){ %>tabindex="-1" aria-hidden="true"<% } %> style="--bearing:<%= (i*360/count).toFixed(2) %>deg;--lag:<%= Math.round(i/count*260) %>ms">
@@ -15,6 +25,7 @@ const count = articles.length ? Math.ceil(30 / articles.length) * articles.lengt
         </a>
       <% } %>
     </div></div></div>
-  </div>
+  </div></div>
+  <div class="cover-focus" aria-hidden="true"></div>
 </section>
-<script type="module" src="<%= url_for('home-ring.js') %>"></script>
+<script type="module" src="<%= url_for('home-ring.js') %>?v=vortex-1"></script>
