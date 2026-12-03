@@ -31,7 +31,7 @@ const group = groups.find(g => g.name === initialCategory) || groups.find(g => g
       <a href="<%= url_for(post.path) %>" data-description="<%= post.description || '' %>" data-date="<%= date(post.date,'YYYY.MM.DD') %>" data-title="<%= post.title %>"><small><%= String(i + 1).padStart(2,'0') %></small> <%= post.title %></a>
     <% }); %>
     </div>
-    <script defer src="<%= url_for('archive-shelf.js') %>?v=cassette-2"></script>
+    <script type="module" src="<%= url_for('archive-shelf.js') %>?v=relief-1"></script>
   <% } else { %>
     <div class="shelf-empty"><strong><%= group.name %></strong><p>这个分类还没有文章。</p></div>
   <% } %>

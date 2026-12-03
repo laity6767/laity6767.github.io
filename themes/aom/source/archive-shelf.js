@@ -1,3 +1,4 @@
+import { renderCassette } from "./cassette-model.js?v=relief-1";
 (() => {
   "use strict";
   const shelf = document.querySelector("#archive-shelf");
@@ -35,32 +36,18 @@
   const smooth = (t) => t * t * (3 - 2 * t),
     clamp = (t) => Math.max(0, Math.min(1, t)),
     mix = (a, b, k) => a + (b - a) * k;
-  const shell = new Image();
-  shell.src = new URL(
-    "assets/cassette-face.webp",
-    document.currentScript.src,
-  ).href;
-  shell.addEventListener("load", schedule);
-  function face(item) {
-    ctx.fillStyle = "#e8e4d8";
-    ctx.fillRect(0, 0, 644, 420);
-    if (shell.complete && shell.naturalWidth)
-      ctx.drawImage(shell, 0, 0, 644, 420);
-    ctx.fillStyle = "#474a3f";
-    ctx.font = "bold 19px monospace";
-    ctx.fillText("AOM  /  ARCHIVES", 62, 48);
-    ctx.font = "14px monospace";
-    ctx.fillText(
-      item.decor ? "REFERENCE MEDIA" : serial(item.id) + "   " + item.date,
-      62,
-      69,
-    );
-    ctx.font = "bold 21px monospace";
-    ctx.fillText(item.decor ? "TYPE  I" : serial(item.id), 483, 58);
-    if (!item.decor) {
-      ctx.font = "bold 16px sans-serif";
-      ctx.fillText(item.title, 45, 351, 390);
+  let poseKey = "";
+  const sprites = new Map();
+  let inspectionAngle = 0.34;
+  function spriteFor(it, active, yaw, el) {
+    const key = it.decor ? "decor" : it.id + (active ? ":active" : "");
+    if (!sprites.has(key)) {
+      const label = it.decor
+        ? null
+        : { number: serial(it.id), title: it.title, date: it.date };
+      sprites.set(key, renderCassette(yaw, el, label, active));
     }
+    return sprites.get(key);
   }
 
   let pulses = [];
@@ -94,7 +81,7 @@
     find(".shelf-code").textContent =
       "AOM / " + shelf.dataset.series.toUpperCase() + " / " + serial(chosen);
     find(".shelf-hint").textContent = detail
-      ? "调阅中"
+      ? "左右拖动查看侧面"
       : "滚轮 / 滑动选档 · 点按抽取";
     find(".shelf-counter").textContent =
       a.date + "  /  " + (chosen + 1) + " OF " + items.length;
@@ -124,6 +111,7 @@
     schedule();
   }
   function toggle() {
+    if (!detail) inspectionAngle = 0.34;
     detail = !detail;
     ui();
     schedule();
@@ -133,7 +121,14 @@
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      select(chosen + (e.key === "ArrowLeft" ? -1 : 1));
+      const step = e.key === "ArrowLeft" ? -1 : 1;
+      if (detail) {
+        inspectionAngle = Math.max(
+          0.04,
+          Math.min(1.16, inspectionAngle + step * 0.13),
+        );
+        schedule();
+      } else select(chosen + step);
     } else if (e.key === "Escape" && detail) {
       e.preventDefault();
       toggle();
@@ -152,18 +147,6 @@
     canvas.height = Math.round(h * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     schedule();
-  }
-  function poly(points, color, stroke) {
-    ctx.beginPath();
-    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 0.7;
-      ctx.stroke();
-    }
   }
   function inside(p, poly) {
     let sign = 0;
@@ -190,14 +173,14 @@
       : Math.max(0, progress - (reduced.matches ? 1 : dt / 0.88));
     const focus = smooth(clamp((progress - 0.24) / 0.76)),
       up = smooth(clamp(progress / 0.62)),
-      yaw = mix(0.94, 0.08, focus),
-      el = mix(0.53, 0.075, focus);
+      yaw = mix(1.02, inspectionAngle, focus),
+      el = mix(0.43, 0.13, focus);
     const co = Math.cos(yaw),
       si = Math.sin(yaw),
       ce = Math.cos(el),
       se = Math.sin(el);
     const s = mix(
-      Math.min(w / 9.6, h / 5.8),
+      w >= 560 ? Math.min(w / 15.8, h / 8.2) : Math.min(w / 10.4, h / 6.3),
       Math.min(w / 5.5, h / 3.7),
       focus,
     );
@@ -210,13 +193,13 @@
         h * 0.52 + s * ((-si * x + co * z) * se - (y - aimY) * ce),
       ];
     }
-    const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, "#eeeae2");
-    bg.addColorStop(0.52, "#dad3c6");
-    bg.addColorStop(1, "#f3ede1");
-    ctx.fillStyle = bg;
+    ctx.fillStyle = "#f1eee6";
     ctx.fillRect(0, 0, w, h);
-
+    const pose = yaw.toFixed(2) + "/" + el.toFixed(2);
+    if (pose !== poseKey) {
+      sprites.clear();
+      poseKey = pose;
+    }
     // Only paint the part of a long rail visible around the moving camera.
     const visible = items.filter(
       (it) => Math.abs(it.z - trackZ) < 10 || it.id === chosen,
@@ -224,13 +207,20 @@
     pulses = pulses.filter(
       (pulse) => !reduced.matches && now - pulse.time < 2900,
     );
+    const visibleKeys = new Set([
+      "decor",
+      ...visible.map((it) => it.id + (it.id === chosen ? ":active" : "")),
+    ]);
+    for (const key of sprites.keys())
+      if (!visibleKeys.has(key)) sprites.delete(key);
     const sorted = [...visible];
     const nearest = Math.round(trackZ / 0.95);
     // The middle rail holds the articles. The side rails contain unlabelled storage media.
-    for (let lane = -2; lane <= 2; lane++) {
+    const lanes = w >= 560 ? 3 : 2;
+    for (let lane = -lanes; lane <= lanes; lane++) {
       const x = lane * 4.62;
       for (let slot = nearest - 16; slot <= nearest + 16; slot++) {
-        const step = lane === 0 ? 0.95 : 0.64;
+        const step = lane === 0 ? 0.95 : 0.58;
         const z =
           lane === 0
             ? slot * step
@@ -278,86 +268,20 @@
         Math.min(top[0][1], top[1][1]) > h
       )
         continue;
-      const edge = ctx.createLinearGradient(
-        side[0][0],
-        side[0][1],
-        front[0][0],
-        front[0][1] + 1,
+      const sprite = spriteFor(it, active, yaw, el);
+      const origin = p(x, hi, z);
+      const mm = s * (4.08 / 100);
+      ctx.globalAlpha = it.decor ? 0.88 : 1;
+      ctx.drawImage(
+        sprite.image,
+        origin[0] + sprite.left * mm,
+        origin[1] + sprite.top * mm,
+        sprite.width * mm,
+        sprite.height * mm,
       );
-      edge.addColorStop(0, "#a8a395");
-      edge.addColorStop(0.18, "#e0dacd");
-      edge.addColorStop(0.49, "#c1bbac");
-      edge.addColorStop(0.54, "#aba697");
-      edge.addColorStop(1, "#e3ded3");
-      poly(side, edge, "#bab4a6");
-      const [tl, tr, , bl] = front;
-      ctx.save();
-      ctx.transform(
-        (tr[0] - tl[0]) / 644,
-        (tr[1] - tl[1]) / 644,
-        (bl[0] - tl[0]) / 420,
-        (bl[1] - tl[1]) / 420,
-        tl[0],
-        tl[1],
-      );
-      face(it);
-      if (!active) {
-        ctx.fillStyle = it.decor
-          ? "rgba(228,222,212,.70)"
-          : "rgba(212,206,194,.26)";
-        ctx.fillRect(0, 0, 644, 420);
-      }
-      ctx.restore();
-      poly(top, active ? "#e4ebd5" : "#f6f2e8", "#bdb7a9");
-      const quad = (left, right, back, fore) => [
-        p(left, hi + 0.008, back),
-        p(right, hi + 0.008, back),
-        p(right, hi + 0.008, fore),
-        p(left, hi + 0.008, fore),
-      ];
-      poly(
-        quad(L + 0.13, L + 0.22, B + 0.04, F - 0.04),
-        active ? "#434f25" : "#888f7c",
-      );
-      poly(
-        quad(R - 0.5, R - 0.13, B + 0.065, F - 0.06),
-        active ? "#a5ca37" : "#b7baac",
-      );
-      poly(quad(L + 0.26, R - 0.21, B + 0.04, B + 0.065), "#d3cbbd");
-      poly(
-        quad(L + 0.4, L + 1.1, B + 0.1, F - 0.08),
-        it.decor ? "#ece7dc" : "#8b947e",
-      );
-      for (let tick = 0; tick < 5; tick++)
-        poly(
-          quad(
-            R - 0.94 + tick * 0.068,
-            R - 0.92 + tick * 0.068,
-            B + 0.07,
-            F - 0.08,
-          ),
-          "#aaa89a",
-        );
-      // Haze settles into the other aisles as the camera isolates the extracted tape.
-      if (it.decor) {
-        const veil =
-          0.22 +
-          Math.min(0.36, Math.abs(x) * 0.025 + Math.abs(z - trackZ) * 0.021) +
-          focus * 0.25;
-        const haze = "rgba(243,238,228," + veil + ")";
-        poly(front, haze);
-        poly(side, haze);
-        poly(top, haze);
-      }
+      ctx.globalAlpha = 1;
       hits.push({ id: it.id, faces: [front, top, side] });
     }
-    const beam = ctx.createLinearGradient(0, 0, w, h);
-    beam.addColorStop(0, "rgba(250,246,239,.50)");
-    beam.addColorStop(0.42, "rgba(250,246,239,0)");
-    beam.addColorStop(0.78, "rgba(250,246,239,0)");
-    beam.addColorStop(1, "rgba(234,223,208,.27)");
-    ctx.fillStyle = beam;
-    ctx.fillRect(0, 0, w, h);
     if (progress === 0) {
       const pos = project(a.x, 3.03 + a.lift, a.z);
       const tx = Math.max(10, Math.min(w - 79, pos[0] - 36)),
@@ -409,15 +333,34 @@
   let start = null;
   canvas.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary) return;
-    start = { x: e.clientX, y: e.clientY };
+    start = {
+      x: e.clientX,
+      y: e.clientY,
+      angle: inspectionAngle,
+      dragged: false,
+    };
     canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!start || !detail || !e.isPrimary) return;
+    const dx = e.clientX - start.x;
+    if (Math.abs(dx) > 5) start.dragged = true;
+    if (start.dragged) {
+      inspectionAngle = Math.max(
+        0.04,
+        Math.min(1.16, start.angle + dx * 0.006),
+      );
+      schedule();
+    }
   });
   canvas.addEventListener("pointercancel", () => (start = null));
   canvas.addEventListener("pointerup", (e) => {
     if (!start || !e.isPrimary) return;
     const dx = e.clientX - start.x,
       dy = e.clientY - start.y;
+    const dragged = start.dragged;
     start = null;
+    if (dragged) return;
     if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy)) {
       select(chosen + (dx < 0 ? 1 : -1));
       return;
