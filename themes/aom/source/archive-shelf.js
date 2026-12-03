@@ -35,81 +35,47 @@
   const smooth = (t) => t * t * (3 - 2 * t),
     clamp = (t) => Math.max(0, Math.min(1, t)),
     mix = (a, b, k) => a + (b - a) * k;
-  function paintFace(it) {
-    const c = document.createElement("canvas");
-    c.width = 644;
-    c.height = 420;
-    const g = c.getContext("2d");
-    const grad = g.createLinearGradient(0, 0, 644, 420);
-    grad.addColorStop(0, "#f8f6ec");
-    grad.addColorStop(0.55, "#e9e8db");
-    grad.addColorStop(1, "#cfcebf");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 644, 420);
-    function rect(x, y, width, height, color) {
-      g.fillStyle = color;
-      g.fillRect(x, y, width, height);
+  const shell = new Image();
+  shell.src = new URL(
+    "assets/cassette-face.webp",
+    document.currentScript.src,
+  ).href;
+  shell.addEventListener("load", schedule);
+  function face(item) {
+    ctx.fillStyle = "#e8e4d8";
+    ctx.fillRect(0, 0, 644, 420);
+    if (shell.complete && shell.naturalWidth)
+      ctx.drawImage(shell, 0, 0, 644, 420);
+    ctx.fillStyle = "#474a3f";
+    ctx.font = "bold 19px monospace";
+    ctx.fillText("AOM  /  ARCHIVES", 62, 48);
+    ctx.font = "14px monospace";
+    ctx.fillText(
+      item.decor ? "REFERENCE MEDIA" : serial(item.id) + "   " + item.date,
+      62,
+      69,
+    );
+    ctx.font = "bold 21px monospace";
+    ctx.fillText(item.decor ? "TYPE  I" : serial(item.id), 483, 58);
+    if (!item.decor) {
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(item.title, 45, 351, 390);
     }
-    function circle(x, y, r, color, fill = false, width = 1) {
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.lineWidth = width;
-      g[fill ? "fillStyle" : "strokeStyle"] = color;
-      fill ? g.fill() : g.stroke();
-    }
-    function text(str, x, y, sz, bold = false) {
-      g.fillStyle = "#44483e";
-      g.font = (bold ? "bold " : "") + sz + "px monospace";
-      g.fillText(str, x, y);
-    }
-    g.strokeStyle = "#b5b6a7";
-    g.lineWidth = 2;
-    g.strokeRect(9, 8, 626, 402);
-    g.strokeRect(16, 17, 612, 385);
-    rect(23, 26, 8, 66, "#706f60");
-    text("AOM   /   ARCHIVES", 43, 49, 15, true);
-    text(serial(it.id), 43, 82, 27, true);
-    rect(480, 30, 121, 5, "#919680");
-    text(it.date, 481, 58, 15);
-    function port(x, y, r) {
-      const bevel = g.createLinearGradient(x - r, y - r, x + r, y + r);
-      bevel.addColorStop(0, "#a6a597");
-      bevel.addColorStop(0.4, "#fcfaed");
-      bevel.addColorStop(0.65, "#d5d3c6");
-      bevel.addColorStop(1, "#9e9e8f");
-      circle(x, y, r + 9, "#c1bfb0", true);
-      circle(x - 2, y - 4, r + 9, "#f9f7eb", false, 3);
-      circle(x, y, r, bevel, true);
-      circle(x, y, r * 0.83, "#b2b2a5", true);
-      circle(x, y, r * 0.76, "#edebdf", true);
-      circle(x, y, r * 0.6, "#b8b9aa", true);
-      circle(x, y, r * 0.54, "#f6f4e7", true);
-    }
-    port(287, 228, 92);
-    port(445, 157, 44);
-    circle(445, 157, 29, "#a78f65", false, 5);
-    for (const [x, y] of [
-      [30, 110],
-      [610, 91],
-      [31, 380],
-      [610, 379],
-    ]) {
-      circle(x, y, 5, "#949587", true);
-      rect(x - 3, y - 0.7, 6, 1.4, "#d7d7cb");
-    }
-    text("NO." + String(it.id + 1).padStart(3, "0"), 39, 355, 19, true);
-    text(it.title.slice(0, 20), 39, 379, 16);
-    for (let i = 0; i < 34; i++) {
-      const x = 475 + i * 3;
-      rect(x, 345, i % 3 === 0 ? 2.2 : 1, 22 - (i % 4), "#7b7d70");
-    }
-    return c;
   }
 
-  const textures = new Map();
-  function mediaFace(item) {
-    if (!textures.has(item.id)) textures.set(item.id, paintFace(item));
-    return textures.get(item.id);
+  let pulses = [];
+  function waveAt(x, z, now) {
+    let displacement = 0;
+    for (const pulse of pulses) {
+      const distance = Math.abs(z - pulse.z) + Math.abs(x) * 0.38;
+      const phase = (now - pulse.time) / 1000 - distance * 0.064;
+      if (phase > 0 && phase < 0.72) {
+        const envelope = Math.sin((Math.PI * phase) / 0.72) ** 2;
+        displacement +=
+          0.48 * envelope * Math.sin(phase * 8) * Math.exp(-distance * 0.1);
+      }
+    }
+    return Math.max(-0.28, Math.min(0.75, displacement));
   }
   const selectors = links.map((link, i) => {
     const button = document.createElement("button");
@@ -129,7 +95,7 @@
       "AOM / " + shelf.dataset.series.toUpperCase() + " / " + serial(chosen);
     find(".shelf-hint").textContent = detail
       ? "调阅中"
-      : "点选档案 · 左右滑动换档";
+      : "滚轮 / 滑动选档 · 点按抽取";
     find(".shelf-counter").textContent =
       a.date + "  /  " + (chosen + 1) + " OF " + items.length;
     find(".shelf-info h3").textContent = a.title;
@@ -146,7 +112,14 @@
   }
   function select(i) {
     if (detail) return;
-    chosen = (i + items.length) % items.length;
+    const target = (i + items.length) % items.length;
+    if (target === chosen) return;
+    chosen = target;
+    if (!reduced.matches)
+      pulses = [
+        ...pulses.slice(-2),
+        { z: items[chosen].z, time: performance.now() },
+      ];
     ui();
     schedule();
   }
@@ -217,18 +190,18 @@
       : Math.max(0, progress - (reduced.matches ? 1 : dt / 0.88));
     const focus = smooth(clamp((progress - 0.24) / 0.76)),
       up = smooth(clamp(progress / 0.62)),
-      yaw = mix(0.85, 0.08, focus),
-      el = mix(0.49, 0.075, focus);
+      yaw = mix(0.94, 0.08, focus),
+      el = mix(0.53, 0.075, focus);
     const co = Math.cos(yaw),
       si = Math.sin(yaw),
       ce = Math.cos(el),
       se = Math.sin(el);
     const s = mix(
-      Math.min(w / 7.5, h / 4.9),
+      Math.min(w / 9.6, h / 5.8),
       Math.min(w / 5.5, h / 3.7),
       focus,
     );
-    const aimY = mix(1.34, 4.87, focus);
+    const aimY = mix(1.95, 5.55, focus);
     function project(x, y, z) {
       x -= trackX;
       z -= trackZ;
@@ -238,69 +211,87 @@
       ];
     }
     const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, "#1a2525");
-    bg.addColorStop(0.52, "#344440");
-    bg.addColorStop(1, "#182123");
+    bg.addColorStop(0, "#eeeae2");
+    bg.addColorStop(0.52, "#dad3c6");
+    bg.addColorStop(1, "#f3ede1");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    const floor = (x, z) => project(x, -0.1, z);
 
     // Only paint the part of a long rail visible around the moving camera.
     const visible = items.filter(
       (it) => Math.abs(it.z - trackZ) < 10 || it.id === chosen,
     );
-    for (const id of textures.keys())
-      if (!visible.some((it) => it.id === id)) textures.delete(id);
+    pulses = pulses.filter(
+      (pulse) => !reduced.matches && now - pulse.time < 2900,
+    );
+    const sorted = [...visible];
     const nearest = Math.round(trackZ / 0.95);
-    for (let slot = nearest - 12; slot <= nearest + 12; slot++) {
-      const z = slot * 0.95;
-      poly(
-        [
-          floor(-2.3, z - 0.24),
-          floor(2.3, z - 0.24),
-          floor(2.3, z + 0.24),
-          floor(-2.3, z + 0.24),
-        ],
-        "#45524e",
-        "#50615a",
-      );
-      poly(
-        [
-          floor(-2.1, z - 0.16),
-          floor(2.1, z - 0.16),
-          floor(2.1, z + 0.02),
-          floor(-2.1, z + 0.02),
-        ],
-        "#18221f",
-      );
+    // The middle rail holds the articles. The side rails contain unlabelled storage media.
+    for (let lane = -2; lane <= 2; lane++) {
+      const x = lane * 4.62;
+      for (let slot = nearest - 16; slot <= nearest + 16; slot++) {
+        const step = lane === 0 ? 0.95 : 0.64;
+        const z =
+          lane === 0
+            ? slot * step
+            : (slot - nearest) * step + Math.round(trackZ / step) * step;
+        if (lane === 0 && slot <= 0 && -slot < items.length) continue;
+        const sway = 0.11 * Math.cos(z * 0.81 + lane * 0.44);
+        sorted.push({
+          decor: true,
+          x,
+          z,
+          lift: 0,
+          base: (lane === 0 ? -0.8 : -0.48) + sway,
+        });
+      }
     }
     let moving = false;
     hits = [];
-    const sorted = visible.sort((a, b) => a.z - b.z);
-    if (progress > 0.22) {
-      sorted.splice(sorted.indexOf(a), 1);
-      sorted.push(a);
-    }
+    sorted.sort((a, b) => b.x - a.x || a.z - b.z);
     for (const it of sorted) {
       const active = it.id === chosen;
-      it.lift = mix(it.lift, active ? 0.56 : 0, k);
-      if (Math.abs(it.lift - (active ? 0.56 : 0)) > 0.002) moving = true;
+      it.lift = mix(it.lift, active ? 1.25 : 0, k);
+      if (Math.abs(it.lift - (active ? 1.25 : 0)) > 0.002) moving = true;
       const x = it.x,
         z = it.z,
-        lo = it.lift + (active ? 3.05 * up : 0),
+        lo =
+          (it.base || 0) +
+          it.lift +
+          (active ? 3.05 * up : 0) +
+          waveAt(x, z, now) * (1 - focus),
         hi = lo + 2.55,
         L = x - 2.04,
         R = x + 2.04,
-        F = z + 0.17,
-        B = z - 0.17;
+        F = z + 0.2,
+        B = z - 0.2;
       const p = (xx, yy, zz) => project(xx, yy, zz);
       const front = [p(L, hi, F), p(R, hi, F), p(R, lo, F), p(L, lo, F)],
         top = [p(L, hi, B), p(R, hi, B), front[1], front[0]],
         side = [top[0], front[0], front[3], p(L, lo, B)];
-      poly(side, active ? "#b3b4a4" : "#c3c1b0", "#b6b4a6");
-      poly(front, "#e2e1d3");
-      ctx.save();
+      const minX = Math.min(side[0][0], front[0][0]),
+        maxX = front[1][0];
+      if (
+        maxX < 0 ||
+        minX > w ||
+        Math.max(front[3][1], front[2][1]) < 0 ||
+        Math.min(top[0][1], top[1][1]) > h
+      )
+        continue;
+      const edge = ctx.createLinearGradient(
+        side[0][0],
+        side[0][1],
+        front[0][0],
+        front[0][1] + 1,
+      );
+      edge.addColorStop(0, "#a8a395");
+      edge.addColorStop(0.18, "#e0dacd");
+      edge.addColorStop(0.49, "#c1bbac");
+      edge.addColorStop(0.54, "#aba697");
+      edge.addColorStop(1, "#e3ded3");
+      poly(side, edge, "#bab4a6");
       const [tl, tr, , bl] = front;
+      ctx.save();
       ctx.transform(
         (tr[0] - tl[0]) / 644,
         (tr[1] - tl[1]) / 644,
@@ -309,13 +300,15 @@
         tl[0],
         tl[1],
       );
-      ctx.drawImage(mediaFace(it), 0, 0);
+      face(it);
       if (!active) {
-        ctx.fillStyle = "rgba(199,198,177,.24)";
+        ctx.fillStyle = it.decor
+          ? "rgba(228,222,212,.70)"
+          : "rgba(212,206,194,.26)";
         ctx.fillRect(0, 0, 644, 420);
       }
       ctx.restore();
-      poly(top, active ? "#e0eec6" : "#f5f3e7", "#c8c9bb");
+      poly(top, active ? "#e4ebd5" : "#f6f2e8", "#bdb7a9");
       const quad = (left, right, back, fore) => [
         p(left, hi + 0.008, back),
         p(right, hi + 0.008, back),
@@ -330,8 +323,41 @@
         quad(R - 0.5, R - 0.13, B + 0.065, F - 0.06),
         active ? "#a5ca37" : "#b7baac",
       );
+      poly(quad(L + 0.26, R - 0.21, B + 0.04, B + 0.065), "#d3cbbd");
+      poly(
+        quad(L + 0.4, L + 1.1, B + 0.1, F - 0.08),
+        it.decor ? "#ece7dc" : "#8b947e",
+      );
+      for (let tick = 0; tick < 5; tick++)
+        poly(
+          quad(
+            R - 0.94 + tick * 0.068,
+            R - 0.92 + tick * 0.068,
+            B + 0.07,
+            F - 0.08,
+          ),
+          "#aaa89a",
+        );
+      // Haze settles into the other aisles as the camera isolates the extracted tape.
+      if (it.decor) {
+        const veil =
+          0.22 +
+          Math.min(0.36, Math.abs(x) * 0.025 + Math.abs(z - trackZ) * 0.021) +
+          focus * 0.25;
+        const haze = "rgba(243,238,228," + veil + ")";
+        poly(front, haze);
+        poly(side, haze);
+        poly(top, haze);
+      }
       hits.push({ id: it.id, faces: [front, top, side] });
     }
+    const beam = ctx.createLinearGradient(0, 0, w, h);
+    beam.addColorStop(0, "rgba(250,246,239,.50)");
+    beam.addColorStop(0.42, "rgba(250,246,239,0)");
+    beam.addColorStop(0.78, "rgba(250,246,239,0)");
+    beam.addColorStop(1, "rgba(234,223,208,.27)");
+    ctx.fillStyle = beam;
+    ctx.fillRect(0, 0, w, h);
     if (progress === 0) {
       const pos = project(a.x, 3.03 + a.lift, a.z);
       const tx = Math.max(10, Math.min(w - 79, pos[0] - 36)),
@@ -345,6 +371,7 @@
       ctx.textAlign = "start";
     }
     if (
+      pulses.length ||
       moving ||
       Math.abs(trackX - a.x) + Math.abs(trackZ - a.z) > 0.001 ||
       progress !== (detail ? 1 : 0)
@@ -354,6 +381,31 @@
   function schedule() {
     if (!raf) raf = requestAnimationFrame(frame);
   }
+  // Consume a wheel gesture only while the pointer is on the rail.
+  // Small trackpad deltas accumulate; a physical notch advances one record.
+  let wheelSum = 0,
+    lastWheel = 0,
+    lastStep = -Infinity;
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey || detail || items.length < 2) return;
+      e.preventDefault();
+      const now = performance.now();
+      let delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      delta *= e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
+      if (now - lastWheel > 210 || Math.sign(delta) !== Math.sign(wheelSum))
+        wheelSum = 0;
+      lastWheel = now;
+      wheelSum += delta;
+      if (Math.abs(wheelSum) >= 36 && now - lastStep >= 125) {
+        select(chosen + Math.sign(wheelSum));
+        wheelSum = 0;
+        lastStep = now;
+      }
+    },
+    { passive: false },
+  );
   let start = null;
   canvas.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary) return;
@@ -376,7 +428,7 @@
     const hit = [...hits]
       .reverse()
       .find((o) => o.faces.some((f) => inside(xy, f)));
-    if (!hit) return;
+    if (!hit || hit.id === undefined) return;
     if (hit.id === chosen) toggle();
     else select(hit.id);
   });
