@@ -1,4 +1,4 @@
-import { renderCassette } from "./cassette-model.js?v=relief-1";
+import { renderDossier } from "./glass-dossier.js?v=folio-1";
 (() => {
   "use strict";
   const shelf = document.querySelector("#archive-shelf");
@@ -45,11 +45,48 @@ import { renderCassette } from "./cassette-model.js?v=relief-1";
       const label = it.decor
         ? null
         : { number: serial(it.id), title: it.title, date: it.date };
-      sprites.set(key, renderCassette(yaw, el, label, active));
+      sprites.set(key, renderDossier(yaw, el, label, active));
     }
     return sprites.get(key);
   }
 
+  // A small filtered copy of the already-painted rack diffuses background detail
+  // without redrawing the scene or casting a shadow under the document.
+  const diffuse = document.createElement("canvas");
+  const diffuseCtx = diffuse.getContext("2d");
+  function frostBackdrop(sprite, origin, mm) {
+    const dx = origin[0] + sprite.left * mm,
+      dy = origin[1] + sprite.top * mm;
+    const sx = Math.max(0, dx),
+      sy = Math.max(0, dy);
+    const sw = Math.min(w, dx + sprite.width * mm) - sx,
+      sh = Math.min(h, dy + sprite.height * mm) - sy;
+    if (sw <= 0 || sh <= 0) return;
+    const tw = Math.max(1, Math.ceil(sw / 6)),
+      th = Math.max(1, Math.ceil(sh / 6));
+    if (diffuse.width !== tw) diffuse.width = tw;
+    if (diffuse.height !== th) diffuse.height = th;
+    diffuseCtx.drawImage(
+      canvas,
+      (sx * canvas.width) / w,
+      (sy * canvas.height) / h,
+      (sw * canvas.width) / w,
+      (sh * canvas.height) / h,
+      0,
+      0,
+      tw,
+      th,
+    );
+    ctx.save();
+    ctx.beginPath();
+    sprite.mask.forEach(([x, y], i) =>
+      ctx[i ? "lineTo" : "moveTo"](origin[0] + mm * x, origin[1] + mm * y),
+    );
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(diffuse, sx, sy, sw, sh);
+    ctx.restore();
+  }
   let pulses = [];
   function waveAt(x, z, now) {
     let displacement = 0;
@@ -271,6 +308,7 @@ import { renderCassette } from "./cassette-model.js?v=relief-1";
       const sprite = spriteFor(it, active, yaw, el);
       const origin = p(x, hi, z);
       const mm = s * (4.08 / 100);
+      if (active) frostBackdrop(sprite, origin, mm);
       ctx.globalAlpha = it.decor ? 0.88 : 1;
       ctx.drawImage(
         sprite.image,
