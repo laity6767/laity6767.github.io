@@ -1,10 +1,9 @@
 <%
-const profile = site.data.profile;
 const articles = site.posts.sort('date', -1).limit(30).toArray();
 const covers = {earth:'earth',server:'server',terminal:'server','moshi-alien':'moshi-portrait','alan-walker':'alan-walker'};
 const count = articles.length ? Math.ceil(30 / articles.length) * articles.length : 0;
 %>
-<link rel="stylesheet" href="<%= url_for('home-ring.css') %>?v=white-green-1">
+<link rel="stylesheet" href="<%= url_for('home-ring.css') %>?v=ring-only-1">
 <section class="cover-gallery" aria-label="文章封面">
   <div class="cover-viewport">
     <div class="cover-camera"><div class="cover-turntable"><div class="cover-deck">
@@ -16,10 +15,6 @@ const count = articles.length ? Math.ceil(30 / articles.length) * articles.lengt
         </a>
       <% } %>
     </div></div></div>
-  </div>
-  <div class="container cover-caption">
-    <div><h1><%= profile.name %></h1><small><%= profile.english %></small></div>
-    <% if (articles.length) { %><a href="<%= url_for(articles[0].path) %>">阅读最新文章</a><% } %>
   </div>
 </section>
 <script type="module" src="<%= url_for('home-ring.js') %>"></script>

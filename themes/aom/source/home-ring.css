@@ -6,7 +6,7 @@
   color:var(--text);background:var(--paper);overflow:hidden;
 }
 .cover-viewport {
-  height:clamp(310px,60svh,660px);display:grid;place-items:center;
+  min-height:270px;height:calc(100svh - 69px);display:grid;place-items:center;
   perspective:1150px;touch-action:pan-y;user-select:none;cursor:grab;
 }
 .cover-viewport:active {cursor:grabbing}
@@ -35,11 +35,6 @@
 .cover-print img {width:100%;height:0;flex:1;min-height:0;object-fit:cover;pointer-events:none}
 .cover-print b {font:700 clamp(9px,1.15vw,17px)/1.1 system-ui,sans-serif;letter-spacing:-.045em;overflow-wrap:anywhere}
 .cover-leaf:is(:hover,:focus-visible) .cover-print {outline:2px solid #649e38;outline-offset:-2px}
-.cover-caption {display:flex;align-items:center;justify-content:space-between;padding-block:0 24px}
-.cover-caption h1 {font:750 clamp(30px,4vw,60px)/1 system-ui,sans-serif;letter-spacing:-.07em;margin:0}
-.cover-caption small {font:12px var(--mono);color:#62665c}
-.cover-caption a {font-size:14px;padding:10px 0;border-bottom:1px solid #858879}
-.cover-caption a:hover {color:#406e20}
 @media (prefers-reduced-motion:no-preference) {
   .cover-gallery.is-entering .cover-camera {animation:cover-approach 4.65s both}
   .cover-gallery.is-entering .cover-leaf {animation:cover-deal 3.85s var(--lag) cubic-bezier(.36,0,.17,1) both}
@@ -53,7 +48,6 @@
     to {transform:rotateY(var(--bearing)) translateZ(var(--radius)) rotateY(82deg)}
   }
 }
-@media(max-width:700px) {
-  .cover-viewport {height:clamp(270px,47svh,440px);perspective:800px}
-  .cover-caption {padding-bottom:18px}
+@media(max-width:730px) {
+  .cover-viewport {height:calc(100svh - 57px - 66px - env(safe-area-inset-bottom));perspective:800px}
 }
