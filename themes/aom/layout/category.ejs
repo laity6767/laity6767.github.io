@@ -1,2 +1,5 @@
-<%- partial('_partial/shelf', {initialCategory: page.category}) %>
-<%- partial('_partial/category-posts', {heading:page.category, records:page.posts}) %>
+<% const insideJournal = config.journal_sections.includes(page.category); %>
+<%- partial('_partial/shelf', {initialCategory: insideJournal ? '个人手记' : page.category, sectionName: insideJournal ? page.category : null}) %>
+<% if (page.posts && page.posts.length) { %>
+  <%- partial('_partial/category-posts', {heading: page.category, records: page.posts}) %>
+<% } %>

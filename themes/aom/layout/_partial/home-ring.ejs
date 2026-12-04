@@ -21,7 +21,7 @@ const count = articles.length ? Math.ceil(30 / articles.length) * articles.lengt
       <% for (let i=0;i<count;i++) { const post=articles[i%articles.length]; %>
         <a class="cover-leaf tone-<%= i%5 %>" href="<%= url_for(post.path) %>" aria-label="<%= post.title %>" <% if(i>=articles.length){ %>tabindex="-1" aria-hidden="true"<% } %> style="--bearing:<%= (i*360/count).toFixed(2) %>deg;--lag:<%= Math.round(i/count*260) %>ms">
           <% for(const side of ['front','back']) { %><span class="cover-print <%= side %>" aria-hidden="true">
-            <b><%= post.title %></b><img src="<%= url_for('assets/'+(covers[post.cover]||'earth')+'.webp') %>" alt="" draggable="false">
+            <b><%= post.title %></b><% if (post.cover !== false) { %><img src="<%= url_for('assets/'+(covers[post.cover]||'earth')+'.webp') %>" alt="" draggable="false"><% } %>
           </span><% } %>
         </a>
       <% } %>

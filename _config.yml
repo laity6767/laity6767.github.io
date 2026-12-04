@@ -17,3 +17,6 @@ category_map:
   学习资料: study
   个人手记: journal
   有感: thoughts
+journal_sections:
+  - Misc
+  - Pwn

@@ -3,7 +3,7 @@ title: "面具"
 cover: "alan-walker"
 date: "2026-12-02"
 slug: "mianju"
-categories: ["个人手记"]
+categories: ["个人手记", "Misc"]
 tags: ["CTF", "磁盘取证", "NTFS"]
 description: "看到了两个叫 key_part 的文件夹，那 flag 到底藏在哪一行？"
 ---

@@ -2,7 +2,7 @@
 title: "moshi_moshi"
 date: "2026-11-28"
 slug: "moshi-moshi"
-categories: ["个人手记"]
+categories: ["个人手记", "Misc"]
 cover: "moshi-alien"
 tags: ["CTF", "音频隐写", "Git"]
 description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 moshi_moshi。"
