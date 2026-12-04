@@ -122,7 +122,9 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 回到题目文件夹，双击 **photo.png**，把图往下拉，flag 就在底下。这题最容易漏的是那个冒号。只复制 zero.txt，拿到的还是那 2992 字节的提示。
 
-<details><summary>展开看我从图底抄下来的 flag</summary>
+<details><summary>展开看 photo.png 的实操截图和 flag</summary>
+
+[![我在 Kali 里打开提取出的 photo.png，漫画正下方就是 flag](/materials/shinjuku/photo-result.png)](/materials/shinjuku/photo-result.png)
 
 `Acerix{Fu11_0f_v1gOr,Gojo_sensei}`
 
