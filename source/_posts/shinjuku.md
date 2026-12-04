@@ -1,6 +1,6 @@
 ---
 title: "新宿决战（待修改版）"
-cover: false
+cover: shinjuku
 date: "2026-12-04"
 slug: "shinjuku"
 categories: ["个人手记", "Misc"]
