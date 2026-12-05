@@ -6,3 +6,13 @@ article .bodycopy code { color:#68329a; }
 .bodycopy code[style*="#C4A5FF" i] { color:#68329a !important; }
 .brand img, .small-brand img, .launch-orbit img { filter:brightness(.62) saturate(1.45); }
 ::selection { background:#c8eacb; color:#102117; }
+.post-comments { margin: 3rem 0 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.comments-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+.comments-head h2 { margin: 0; }
+.comments-head a, .comments-more { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: var(--card); font: inherit; }
+.comments-note, .comments-status, .comments-list time { color: var(--muted); font-size: .9rem; }
+.comments-list { list-style: none; padding: 0; }
+.comments-list li { padding: .9rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.comments-list time { margin-inline-start: .65rem; }
+.comments-list p { white-space: pre-wrap; margin: .35rem 0 0; }
+.comments-more[hidden] { display: none; }

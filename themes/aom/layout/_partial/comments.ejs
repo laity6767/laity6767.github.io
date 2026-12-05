@@ -1,0 +1,14 @@
+<% const repository = config.comments_repository;
+const number = comment_thread(page.path);
+const issuesUrl = 'https://github.com/' + repository + '/issues';
+const threadUrl = number ? issuesUrl + '/' + number : issuesUrl + '?q=' + encodeURIComponent('is:issue "留言 · ' + page.title + '" in:title'); %>
+<section id="comments" class="post-comments" aria-labelledby="comments-heading" <% if (number) { %>data-endpoint="https://api.github.com/repos/<%= repository %>/issues/<%= number %>/comments"<% } %>>
+  <div class="comments-head"><h2 id="comments-heading">留言</h2><a href="<%= threadUrl %>"><%= number ? '去 GitHub 留言' : '在 GitHub 查看留言' %> ↗</a></div>
+  <p class="comments-note">登录 GitHub 后可以公开留言。</p>
+  <% if (number) { %>
+    <ul class="comments-list"></ul>
+    <p class="comments-status" role="status"></p>
+    <button class="comments-more" type="button" hidden>查看更多留言</button>
+    <script type="module" src="<%= url_for('post-comments.js') %>"></script>
+  <% } %>
+</section>

@@ -10,6 +10,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    permissions:
+      contents: read
+      pages: read
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +26,7 @@ jobs:
       - run: npm ci
       - name: Build for the assigned Pages URL
         env:
+          AOM_COMMENTS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           node scripts-config/configure.mjs
