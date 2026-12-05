@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>私密有感 · AOM</title>
+  <link rel="icon" href="../../assets/orbit.svg">
+  <link rel="stylesheet" href="private.css">
+  <script type="module" src="private.js"></script>
+</head>
+<body>
+  <main>
+    <header><a href="../../" aria-label="AOM 首页"><img alt="" src="../../assets/orbit.svg"> AOM</a><h1>私密有感</h1></header>
+    <noscript>需要启用 JavaScript 才能在本机加解密。</noscript>
+    <section id="gate" hidden>
+      <p id="help"></p>
+      <form id="access">
+        <label for="pass">笔记本口令</label>
+        <input id="pass" type="password" required autocomplete="off" spellcheck="false">
+        <div id="repeat" hidden><label for="again">再输一次口令</label><input id="again" type="password" autocomplete="off"></div>
+        <button id="open" class="primary">解锁</button>
+      </form>
+      <details id="restore" hidden>
+        <summary>从加密备份恢复</summary>
+        <p>选择之前导出的备份，再用原口令解锁。</p>
+        <input id="backup-file" type="file" accept=".json,application/json" aria-label="加密备份文件">
+        <button id="cancel-restore" hidden>取消恢复</button>
+      </details>
+    </section>
+    <section id="book" hidden>
+      <div class="bar"><label for="entries">我的有感</label><button id="new-entry">另写一篇</button></div>
+      <select id="entries"></select>
+      <label for="body">正文</label>
+      <textarea id="body" rows="12" autocomplete="off" spellcheck="false" placeholder="今天想记点什么？"></textarea>
+      <div class="actions">
+        <button id="save" class="primary">保存</button><button id="lock">保存并锁定</button><button id="backup">导出加密备份</button>
+      </div>
+      <p>笔记保存在当前浏览器。换设备或清理浏览器数据前，请先导出备份。</p>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
