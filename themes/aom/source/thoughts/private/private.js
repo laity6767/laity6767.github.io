@@ -77,7 +77,15 @@ async function seal(content, encryptionKey, saltBytes) {
   return {format, salt: base64(saltBytes), iv: base64(iv), ciphertext: base64(new Uint8Array(ciphertext))};
 }
 
-function emptyEntry() { return {date: new Date().toISOString(), body: ''}; }
+// Older notebooks contain timestamps. Show those in the reader's local timezone.
+function calendarDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  const twoDigits = number => String(number).padStart(2, '0');
+  return [String(date.getFullYear()).padStart(4, '0'), twoDigits(date.getMonth() + 1), twoDigits(date.getDate())].join('-');
+}
+
+function emptyEntry() { return {date: calendarDate(new Date()), body: ''}; }
 
 function showGate() {
   const creating = !stored && !incoming;
@@ -98,10 +106,11 @@ function showGate() {
 function renderEntries() {
   const options = entries.map((entry, index) => {
     const title = entry.body.trim().split(/\r?\n/)[0].slice(0, 48) || '未命名';
-    return new Option(new Date(entry.date).toLocaleDateString('zh-CN') + ' · ' + title, String(index));
+    return new Option(calendarDate(entry.date) + ' · ' + title, String(index));
   });
   el('entries').replaceChildren(...options);
   el('entries').value = String(selected);
+  el('entry-date').value = calendarDate(entries[selected].date);
 }
 
 async function unlock() {
@@ -142,7 +151,7 @@ async function save() {
 function forget() {
   key = salt = entries = selected = incoming = null;
   dirty = false;
-  el('body').value = ''; el('entries').replaceChildren();
+  el('body').value = ''; el('entry-date').value = ''; el('entries').replaceChildren();
   el('access').reset(); el('backup-file').value = '';
   el('book').hidden = true;
 }
@@ -162,6 +171,20 @@ el('body').oninput = () => {
   entries[selected].body = el('body').value;
   dirty = true;
   message('有尚未保存的修改。');
+};
+const dateField = el('entry-date');
+dateField.oninput = () => {
+  if (!dateField.validity.valid || dateField.value === calendarDate(entries[selected].date)) return;
+  entries[selected].date = dateField.value;
+  renderEntries();
+  dirty = true;
+  message('有尚未保存的修改。');
+};
+dateField.onblur = () => {
+  if (entries && !dateField.validity.valid) {
+    dateField.value = calendarDate(entries[selected].date);
+    message('日期需填写完整，已保留上次选好的日期。');
+  }
 };
 el('entries').onchange = () => {
   selected = Number(el('entries').value);
