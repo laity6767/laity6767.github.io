@@ -103,14 +103,39 @@ function showGate() {
   el('cancel-restore').hidden = !incoming;
 }
 
+function describeEntry(row, body) {
+  const lines = body.trim().split(/\r?\n/);
+  row.querySelector('strong').textContent = lines[0].slice(0, 48) || '未命名';
+  row.querySelector('.excerpt').textContent = lines.slice(1).join(' ').trim().slice(0, 96);
+}
+
 function renderEntries() {
-  const options = entries.map((entry, index) => {
-    const title = entry.body.trim().split(/\r?\n/)[0].slice(0, 48) || '未命名';
-    return new Option(calendarDate(entry.date) + ' · ' + title, String(index));
+  const sorted = entries.map((entry, index) => ({entry, index, day: calendarDate(entry.date)}))
+    .sort((a, b) => b.day.localeCompare(a.day));
+  const rows = sorted.map(({entry, index, day}) => {
+    const item = document.createElement('li');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.dataset.index = String(index);
+    if (index === selected) row.setAttribute('aria-current', 'true');
+    const time = document.createElement('time');
+    time.dateTime = day;
+    time.textContent = day.replaceAll('-', '.');
+    const excerpt = document.createElement('span');
+    excerpt.className = 'excerpt';
+    row.append(time, document.createElement('strong'), excerpt);
+    describeEntry(row, entry.body);
+    item.append(row);
+    return item;
   });
-  el('entries').replaceChildren(...options);
-  el('entries').value = String(selected);
-  el('entry-date').value = calendarDate(entries[selected].date);
+  el('entries').replaceChildren(...rows);
+}
+
+function showEntry(index) {
+  selected = index;
+  el('entry-date').value = calendarDate(entries[index].date);
+  el('body').value = entries[index].body;
+  renderEntries();
 }
 
 async function unlock() {
@@ -136,14 +161,13 @@ async function unlock() {
   incoming = null;
   el('access').reset(); el('backup-file').value = ''; el('restore').open = false;
   el('gate').hidden = true; el('book').hidden = false;
-  renderEntries(); el('body').value = entries[selected].body; message('');
+  showEntry(selected); message('');
 }
 
 async function save() {
   if (dirty) {
     await writeVault(await seal(entries, key, salt));
     dirty = false;
-    renderEntries();
   }
   message('已加密保存在此浏览器。');
 }
@@ -161,7 +185,7 @@ async function perform(action) {
   busy = true;
   const controls = [...document.querySelectorAll('input, button, textarea, select')];
   controls.forEach(control => control.disabled = true);
-  try { await action(); }
+  try { await action(); return true; }
   catch (error) { message(error.message || '操作失败，请重试。'); }
   finally { busy = false; controls.forEach(control => control.disabled = false); }
 }
@@ -169,6 +193,7 @@ async function perform(action) {
 el('access').onsubmit = event => { event.preventDefault(); perform(unlock); };
 el('body').oninput = () => {
   entries[selected].body = el('body').value;
+  describeEntry(el('entries').querySelector('[aria-current]'), entries[selected].body);
   dirty = true;
   message('有尚未保存的修改。');
 };
@@ -186,17 +211,27 @@ dateField.onblur = () => {
     message('日期需填写完整，已保留上次选好的日期。');
   }
 };
-el('entries').onchange = () => {
-  selected = Number(el('entries').value);
-  renderEntries();
-  el('body').value = entries[selected].body;
+el('entries').onclick = async event => {
+  const row = event.target.closest('button[data-index]');
+  if (!row) return;
+  const opened = await perform(async () => {
+    await save();
+    showEntry(Number(row.dataset.index));
+  });
+  if (opened) el('body').focus();
 };
-el('new-entry').onclick = () => {
-  if (entries[selected].body.trim()) {
-    entries.unshift(emptyEntry()); selected = 0; dirty = true;
-    renderEntries(); el('body').value = ''; message('新的一篇，写好后点保存。');
-  }
-  el('body').focus();
+el('new-entry').onclick = async () => {
+  const opened = await perform(async () => {
+    await save();
+    if (entries[selected].body.trim()) {
+      entries.unshift(emptyEntry());
+      selected = 0;
+      dirty = true;
+    }
+    showEntry(selected);
+    message('写好后点保存。');
+  });
+  if (opened) el('body').focus();
 };
 el('save').onclick = () => perform(save);
 el('lock').onclick = () => perform(async () => {

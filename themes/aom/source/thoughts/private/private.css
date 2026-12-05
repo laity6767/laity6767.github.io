@@ -21,3 +21,17 @@ summary { cursor: pointer; color: #305e40; }
 .actions { margin: .7rem 0; }
 :focus-visible { outline: 3px solid #59996b; outline-offset: 2px; }
 #status { min-height: 1.65em; }
+
+#archive-heading { margin: 0; font-size: 1.4rem; }
+#entries { margin: 1rem 0 1.5rem; padding: 0; list-style: none; border-top: 1px solid #dce5dd; }
+#entries li { border-bottom: 1px solid #dce5dd; }
+#entries button {
+  display: grid; width: 100%; gap: .15rem; text-align: start;
+  border: 0; border-inline-start: 3px solid transparent; border-radius: 0;
+  padding: .7rem .85rem; overflow-wrap: anywhere;
+}
+#entries button[aria-current] { background: #f2f7f2; border-inline-start-color: #37684b; }
+#entries time { font: .8rem/1.6 ui-monospace, monospace; color: #4d6856; }
+#entries strong { font-size: 1.1rem; color: #19271e; }
+#entries .excerpt { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #465a4b; }
+#entries .excerpt:empty { display: none; }

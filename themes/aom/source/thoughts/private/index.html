@@ -8,8 +8,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <title>私密有感 · AOM</title>
   <link rel="icon" href="../../assets/orbit.svg">
-  <link rel="stylesheet" href="private.css">
-  <script type="module" src="private.js?v=entry-date"></script>
+  <link rel="stylesheet" href="private.css?v=archive">
+  <script type="module" src="private.js?v=archive"></script>
 </head>
 <body>
   <main>
@@ -31,8 +31,8 @@
       </details>
     </section>
     <section id="book" hidden>
-      <div class="bar"><label for="entries">我的有感</label><button id="new-entry">另写一篇</button></div>
-      <select id="entries"></select>
+      <div class="bar"><h2 id="archive-heading">有感归档</h2><button id="new-entry">另写一篇</button></div>
+      <ul id="entries" aria-labelledby="archive-heading"></ul>
       <label for="entry-date">笔记日期</label>
       <input id="entry-date" type="date" min="0001-01-01" max="9999-12-31" required>
       <label for="body">正文</label>
