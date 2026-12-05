@@ -9,7 +9,7 @@ const posts = currentSection
   ? group.posts.filter(post => post.categories.some(cat => cat.name === currentSection))
   : group.posts;
 %>
-<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=white-green-1">
+<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=file-tail">
 <section id="archive-shelf" class="container shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
   <div class="shelf-head">
     <h2>分类档案架</h2>
@@ -45,5 +45,18 @@ const posts = currentSection
     <script type="module" src="<%= url_for('archive-shelf.js') %>?v=white-green-1"></script>
   <% } else { %>
     <div class="shelf-empty"><strong><%= currentSection || group.name %></strong><p>这个分类还没有文章。</p></div>
+  <% } %>
+  <% if (group.slug === 'thoughts') { %>
+    <details class="thought-fragment">
+      <summary lang="en" aria-label="EOF，查看文件尾">[EOF]</summary>
+      <form class="fragment-reader">
+        <p><code>00000000 &nbsp; 4c 61 69 74 79</code></p>
+        <label for="fragment-flag">每个字节读成一个 ASCII 字符，填进 AOM{…}。</label>
+        <div><input id="fragment-flag" placeholder="AOM{…}" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="64">
+          <button type="submit">校验</button></div>
+        <output aria-live="polite"></output>
+      </form>
+    </details>
+    <script type="module" src="<%= url_for('thought-fragment.js') %>"></script>
   <% } %>
 </section>

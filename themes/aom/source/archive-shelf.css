@@ -205,3 +205,24 @@
 }
 
 .journal-tabs { margin: 0 0 16px; }
+
+.thought-fragment { margin: 8px 0 0; }
+.thought-fragment summary {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px;
+  color: var(--muted); font: 12px var(--mono); cursor: pointer; list-style: none;
+}
+.thought-fragment summary::-webkit-details-marker { display: none; }
+.fragment-reader {
+  width: min(100%, 28rem); padding: 1rem; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--card);
+}
+.fragment-reader p { margin: 0 0 .75rem; }
+.fragment-reader label { display: block; margin-bottom: .5rem; }
+.fragment-reader div { display: flex; gap: .5rem; }
+.fragment-reader input, .fragment-reader button {
+  min-height: 44px; padding: .4rem .65rem; border: 1px solid var(--line);
+  border-radius: 4px; color: var(--text); font: inherit;
+}
+.fragment-reader input { min-width: 0; flex: 1; background: var(--card); }
+.fragment-reader button { background: var(--mint); }
+.fragment-reader output:not(:empty) { display: block; margin-top: .5rem; }
