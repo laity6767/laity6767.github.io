@@ -18,4 +18,4 @@ cover: "server"
 
 ## 读一遍本次启动日志
 
-使用 journalctl -b -k 可以只看本次启动的内核消息。再运行 systemd-analyze time，观察机器把时间花在了哪些阶段。systemd-analyze critical-chain 展示关键依赖链，适合区分某个服务启动很久，还是它确实拖慢了进入桌面的时间。
+使用 <kbd>`journalctl -b -k`</kbd> 可以只看本次启动的内核消息。再运行 <kbd>`systemd-analyze time`</kbd>，观察机器把时间花在了哪些阶段。<kbd>`systemd-analyze critical-chain`</kbd> 展示关键依赖链，适合区分某个服务启动很久，还是它确实拖慢了进入桌面的时间。

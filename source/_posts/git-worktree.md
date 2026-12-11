@@ -14,8 +14,8 @@ cover: "terminal"
 
 ## 给修复开一个目录
 
-在使用 main 作为主分支的仓库中，运行 git worktree add ../fix-docs -b fix/docs main，便会在相邻目录创建一个从 main 起步的工作树。在新目录修正文档并提交，原目录里的修改仍然保留。
+在使用 main 作为主分支的仓库中，运行 <kbd>`git worktree add ../fix-docs -b fix/docs main`</kbd>，便会在相邻目录创建一个从 main 起步的工作树。在新目录修正文档并提交，原目录里的修改仍然保留。
 
 ## 收尾时检查状态
 
-运行 git worktree list 可以查看目录和分支的对应关系。确认修改已提交并合并后，使用 git worktree remove ../fix-docs 清理额外目录。分支仍会保留，可以按日常习惯管理。
+运行 <kbd>`git worktree list`</kbd> 可以查看目录和分支的对应关系。确认修改已提交并合并后，使用 <kbd>`git worktree remove ../fix-docs`</kbd> 清理额外目录。分支仍会保留，可以按日常习惯管理。

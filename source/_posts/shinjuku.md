@@ -12,11 +12,11 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 解开 ku_xia_.zip，有三个东西，第 222 话《预兆》.txt、Gokumonkyo.jpg，还有一首雨爱DJ版.mp3。我先看 TXT，前面是能正常读的剧情，拖到最后像是多了一行空白。这行到底是空的，还是有东西我看不见？
 
-`cd ~/桌面/新宿决战`
+<kbd>`cd ~/桌面/新宿决战`</kbd>
 
 ![cd：进入指定的文件夹。 ~：当前用户的家目录，我的 Kali 里是 /home/kali。 /桌面/新宿决战：我放题目文件的位置，后面的相对路径都从这里算。](/materials/shinjuku/cmd-cd.png)
 
-`sed -n '$l' '第 222 话《预兆》.txt'`
+<kbd>`sed -n '$l' '第 222 话《预兆》.txt'`</kbd>
 
 ![sed：逐行处理文本。 -n：关闭自动打印，只显示我点名要看的内容。 $：在这条 sed 指令里选最后一行。 l：小写字母 L，把 Tab 和行尾标记显示出来。 单引号：第一对把 $l 原样交给 sed，第二对把带空格的文件名当作一个参数。](/materials/shinjuku/cmd-sed.png)
 
@@ -42,11 +42,11 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 ## 2. 图片里有个包，那首歌又是干嘛的
 
-`binwalk "Gokumonkyo.jpg"`
+<kbd>`binwalk "Gokumonkyo.jpg"`</kbd>
 
 ![binwalk：扫描字节里的文件特征，列出命中位置。 Gokumonkyo.jpg：要检查的图。这一题在 JPEG 后面认出了 ZIP。](/materials/shinjuku/cmd-scan.png)
 
-`binwalk -e "Gokumonkyo.jpg"`
+<kbd>`binwalk -e "Gokumonkyo.jpg"`</kbd>
 
 ![binwalk：还是扫描这张图，这次要把找到的内容取出来。 -e：按匹配到的类型提取。这是我这版 Kali 的写法。 Gokumonkyo.jpg：输入文件。提取目录里能看到 Gokumonkyo.hc。](/materials/shinjuku/cmd-extract.png)
 
@@ -58,13 +58,13 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 ## 3. 为什么先有 loop0，后面又来一个 kuxia
 
-`sudo losetup --find --show --read-only "./_Gokumonkyo.jpg.extracted/Gokumonkyo.hc"`
+<kbd>`sudo losetup --find --show --read-only "./_Gokumonkyo.jpg.extracted/Gokumonkyo.hc"`</kbd>
 
 ![sudo：用管理员权限操作设备。 losetup：让一个普通文件可以作为块设备读取。 --find：找一个空闲的 loop 设备。 --show：打印分配到的设备名，我这里是 /dev/loop0。 --read-only：只读连接，保留容器原文件。 ./…/Gokumonkyo.hc：从当前目录进入提取目录，选中里面的容器。](/materials/shinjuku/cmd-loop.png)
 
 我这次输出的是 **/dev/loop0**。这一步只是让系统把 .hc 当成一块盘来读。下面要把刚才拿到的设备名填进去，你电脑上如果是 loop1 就填 loop1。还有前面那个点指当前目录，我有次重开终端后一直找不到文件，原因就是人还在家目录里。
 
-`sudo tcplay -m kuxia -d /dev/loop0 -k "./雨爱DJ版.mp3" -p`
+<kbd>`sudo tcplay -m kuxia -d /dev/loop0 -k "./雨爱DJ版.mp3" -p`</kbd>
 
 ![sudo tcplay：用管理员权限打开加密卷。 -m kuxia：把解锁后的映射命名为 kuxia。 -d /dev/loop0：容器对应的设备，填上一行实际输出的名字。 -k "./雨爱DJ版.mp3"：用当前目录里这份原始音频作密钥文件。 -p：即使给了密钥文件也提示输密码。出现 Passphrase 时输入 Mukagen。](/materials/shinjuku/cmd-unlock.png)
 
@@ -72,15 +72,15 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 ![我的终端，先回到题目目录，然后拿到 loop0，输入密码后出现 All ok!](/materials/shinjuku/step-5.webp)
 
-`sudo mkdir -p /mnt/kuxia`
+<kbd>`sudo mkdir -p /mnt/kuxia`</kbd>
 
 ![sudo mkdir：用管理员权限建目录。 -p：缺上级目录就一起建，目录已存在也可以继续。 /mnt/kuxia：挂载点，之后在这个目录里看卷的内容。](/materials/shinjuku/cmd-mkdir.png)
 
-`sudo ntfs-3g -o ro /dev/mapper/kuxia /mnt/kuxia`
+<kbd>`sudo ntfs-3g -o ro /dev/mapper/kuxia /mnt/kuxia`</kbd>
 
 ![sudo ntfs-3g：用 NTFS 驱动挂载解锁后的卷。 -o ro：指定挂载选项，只读。 /dev/mapper/kuxia：左边是已经解锁的设备。 /mnt/kuxia：右边是用来浏览它的目录。](/materials/shinjuku/cmd-mount.png)
 
-`ls -la /mnt/kuxia`
+<kbd>`ls -la /mnt/kuxia`</kbd>
 
 ![ls：列出目录里的名字。 -l：显示详细信息，包括大小和时间。 -a：也显示以点开头的隐藏项。 /mnt/kuxia：只看刚挂载的卷，在这里能看到 zero.txt。](/materials/shinjuku/cmd-ls.png)
 
@@ -92,11 +92,11 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 前面那份 TXT 藏的是空格和 Tab，这份藏的是**零宽字符**。这次有四种，按 U+200C、U+200D、U+202C、U+FEFF 的顺序对应 0、1、2、3，每八个四进制数字拼成一个字符，就会读到 **NTFS隐写**。这几个字是提示，下一步要回头看这个文件在 NTFS 里是怎么存的。
 
-`sudo umount /mnt/kuxia`
+<kbd>`sudo umount /mnt/kuxia`</kbd>
 
 ![sudo umount：用管理员权限卸载文件系统，拼作 umount。 /mnt/kuxia：要卸载的挂载点。解锁后的设备映射仍可供下一步读取。](/materials/shinjuku/cmd-umount.png)
 
-`sudo ntfsinfo -F /zero.txt /dev/mapper/kuxia`
+<kbd>`sudo ntfsinfo -F /zero.txt /dev/mapper/kuxia`</kbd>
 
 ![sudo ntfsinfo：直接读 NTFS 的文件记录，查看它有哪些属性。 -F /zero.txt：大写 F，指定卷内的文件路径，从卷的根目录开始。 /dev/mapper/kuxia：指定要检查的 NTFS 卷。输出中留意每个 $DATA 的名字和大小。](/materials/shinjuku/cmd-info.png)
 
@@ -106,17 +106,17 @@ description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV �
 
 ![我回来接着做时的截图，终端重新分配了 loop0](/materials/shinjuku/step-7.webp)
 
-`sudo ntfs-3g -o ro,streams_interface=windows /dev/mapper/kuxia /mnt/kuxia`
+<kbd>`sudo ntfs-3g -o ro,streams_interface=windows /dev/mapper/kuxia /mnt/kuxia`</kbd>
 
 ![sudo ntfs-3g：再次挂载同一个 NTFS 卷。 -o：后面跟一组用英文逗号分开的选项。 ro：以只读方式打开。 streams_interface=windows：允许用“文件名:流名”读取某个命名数据流。 /dev/mapper/kuxia：要挂载的设备。 /mnt/kuxia：挂载完成后，从这里访问文件。](/materials/shinjuku/cmd-ads.png)
 
-`file '/mnt/kuxia/zero.txt:photo'`
+<kbd>`file '/mnt/kuxia/zero.txt:photo'`</kbd>
 
 ![file：根据实际字节判断数据类型。 /mnt/kuxia/zero.txt：卷里这个文件的位置。 :photo：冒号后面跟流名，这次读的是 photo 里的字节。](/materials/shinjuku/cmd-file.png)
 
 这一步才确认 **photo** 究竟是什么。终端报的是 **PNG image data, 1080 x 1513**。名字叫 photo 只是个提示，认出 PNG 靠的是流里的数据。
 
-`cp '/mnt/kuxia/zero.txt:photo' ~/桌面/新宿决战/photo.png`
+<kbd>`cp '/mnt/kuxia/zero.txt:photo' ~/桌面/新宿决战/photo.png`</kbd>
 
 ![cp：复制数据，先写来源，再写保存位置。 /mnt/kuxia/zero.txt:photo：来源是 zero.txt 名下的 photo 数据流。 ~/桌面/新宿决战/photo.png：目标是题目目录下的普通图片，复制完就能双击打开。](/materials/shinjuku/cmd-cp.png)
 
