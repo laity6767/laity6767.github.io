@@ -39,7 +39,7 @@ description: "从 Git 历史找回录音，用 QSSTV 和双声道频谱解出 mo
 
 #通过<kbd>`git ls-tree -r --name-only 0a42956`</kbd>实现看此版本的文件
 
-![git ls-tree 命令说明](/materials/moshi-moshi/Desktop%20Screenshot%202026.jpeg)
+![git ls-tree -r --name-only 0a42956 指令拆解：递归列出该提交中的文件路径，每行只显示路径。](/materials/moshi-moshi/git-ls-tree.png)
 
 # 看到此版本下的文件
 `README.txt`
