@@ -8,6 +8,8 @@ tags: ["CTF", "流量分析", "Wireshark", "CyberChef"]
 description: "解密出一段可读文本一段不可读文本该怎么做"
 ---
 
+<a href="/materials/mysterious-communication/traffic_analysis_01.pcap" download="traffic_analysis_01.pcap">下载原题附件 · traffic_analysis_01.pcap</a>
+
 流量分析练习第一题。拿 Wireshark 打开 traffic_analysis_01.pcap，列表里就两行。这下倒是省事了，两个包都看一下就行。
 
 [![Wireshark 打开抓包后，列表里只有两条 HTTP 请求](/materials/mysterious-communication/two-packets.webp)](/materials/mysterious-communication/two-packets.webp)

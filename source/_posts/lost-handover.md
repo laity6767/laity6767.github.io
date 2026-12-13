@@ -8,6 +8,8 @@ tags: ["CTF", "流量分析", "Wireshark", "文件恢复"]
 description: "20 条 TCP 会话里，最大的一条传了个 .dat。真正让我认出交接单的，是另一条里一个眼熟的文件头。"
 ---
 
+<a href="/materials/lost-handover/traffic_02_lost_handover.pcap" download="traffic_02_lost_handover.pcap">下载原题附件 · traffic_02_lost_handover.pcap</a>
+
 流量分析练习第二题，是一道模拟题。题目说公司同步完数据，丢了一份交接记录，给我的就是当时的 traffic_02_lost_handover.pcap。上一题总共两个包，这题打开有 270 个，我总不能一个一个点过去吧。
 
 ## 1. 先缩小一下范围
