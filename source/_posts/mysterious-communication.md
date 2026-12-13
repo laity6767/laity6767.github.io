@@ -38,7 +38,7 @@ AI 提醒我先把短的也解一下用的也是base64这次出来的是 **kosov
 
 ## 3. 六个字母怎么用
 
-到这里就回到了开头提出的当我们得到一段可读一段不可读文本时该想到什么————>XOR异或。于是我在 CyberChef 的输入框里放**原来的长串**，第一步选 **From Base64** 拿到刚才那些字节，第二步选 **XOR**，Key 填 kosovo，格式选 **UTF8**，Scheme 选 **Standard**。
+到这里就回到了开头提出的当我们得到一段可读一段不可读文本时该想到什么————>XOR异或。对应的不可读的是密文可读的是密钥于是我在 CyberChef 的输入框里放**原来的长串**，第一步选 **From Base64** 拿到刚才那些字节，第二步选 **XOR**，Key 填 kosovo，格式选 **UTF8**，Scheme 选 **Standard**。
 
 想知道 XOR 到底怎么算的，可以看这篇 [MDN《按位异或（^）》](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Operators/Bitwise_XOR)，里面有真值表和二进制的例子。
 
