@@ -18,7 +18,17 @@ description: "上一题在 HTTP 里捡了个压缩包，这题我也先把最大
 
 <kbd>`http.request`</kbd>
 
-一共 8 条请求。这里面有个 /public/handbook.txt，还有个 /cache/thumbnail.bin。点「文件 → 导出对象 → HTTP」，其他几个都没到 100 字节，唯独这个 thumbnail.bin 有 1800 字节。那肯定先把它导出来看一下。
+一共 8 条请求。这里面有个 /public/handbook.txt，还有个 /cache/thumbnail.bin。往下看倒数第二条，/api/timetable，题目要找值班档案，这个时间表里会不会有？
+
+[![Wireshark 过滤出的 8 条 HTTP 请求，倒数第二条是 /api/timetable](/materials/shift-archive/http-requests.webp)](/materials/shift-archive/http-requests.webp)
+
+追踪这条流，结果还真有个 shift。看蓝色的最后一行，只写了晚班、12 个工位和上次同步的时间 22:10，档案在哪还是不知道。
+
+[![追踪排班接口，响应里有 evening、12 和 22:10](/materials/shift-archive/timetable.webp)](/materials/shift-archive/timetable.webp)
+
+点「文件 → 导出对象 → HTTP」，其他几个都没到 100 字节，唯独这个 thumbnail.bin 有 1800 字节。那肯定先把它导出来看一下。
+
+[![HTTP 导出对象列表中，thumbnail.bin 的大小是 1800 字节](/materials/shift-archive/http-objects.webp)](/materials/shift-archive/http-objects.webp)
 
 我把它跟原题放在同一个文件夹里，在这个文件夹打开终端。
 
@@ -28,25 +38,37 @@ description: "上一题在 HTTP 里捡了个压缩包，这题我也先把最大
 
 <kbd>`xxd -g 1 -l 64 thumbnail.bin`</kbd>
 
+[![终端里第二次检查显示 data，下面是 thumbnail.bin 的前 64 字节](/materials/shift-archive/thumbnail-header.webp)](/materials/shift-archive/thumbnail-header.webp)
+
+看图里最下面，开头是 `b1 a0 8f 88`，我没认出来。再找找里面有没有连续的可读字符。
+
 <kbd>`strings -n 6 thumbnail.bin`</kbd>
 
 [![拆开看 HTTP 请求过滤、文件类型、前 64 个字节和可打印字符串](/materials/shift-archive/http.png)](/materials/shift-archive/http.png)
 
-开头是 `b1 a0 8f 88`，我没认出来。下面那条也只找出来三小串零零散散的字符。再盯着这个文件我也不知道该看什么了，先放一放。
+只找出来三小串零零散散的字符。再盯着这个文件我也不知道该看什么了，先放一放。
 
 ## 2. 谁家域名还带编号啊
 
-这题我也是在提示下做完的。转去看 DNS 的时候，先把响应筛掉，只留查询。
+这题我也是在提示下做完的。转去看 DNS 的时候，我先在 Wireshark 里输入 <kbd>`dns`</kbd>，看最下面，筛出来 84 个包。
+
+[![Wireshark 初筛得到 84 个 DNS 包，查询和响应交替出现](/materials/shift-archive/dns-pairs.webp)](/materials/shift-archive/dns-pairs.webp)
+
+看前两行，第一行是 query，第二行就多了个 response，左边两个地址也刚好反过来了。先把响应筛掉，只留查询。
 
 <kbd>`dns.flags.response == 0`</kbd>
 
 这里的 0 就表示这条消息是查询。为什么要筛一下？因为响应里也带着刚刚查的域名，等会儿一起抄出来，同一段就会多一份。
 
-一共 42 条，前面都是 portal.office.test、mail.office.test 这种。下面是我把最后 13 条按抓包里的顺序排到一起的结果。看第 187 帧，跟上面那条差得也太多了。
+剩下 42 条，前面都是 portal.office.test、mail.office.test 这种。
 
-[![抓包末尾的 13 条 DNS 查询，从第 187 帧起出现编号 01 到 10 的十段数据](/materials/shift-archive/dns.png)](/materials/shift-archive/dns.png)
+[![筛掉响应后，前面的查询都是常见的办公域名](/materials/shift-archive/dns-queries.webp)](/materials/shift-archive/dns-queries.webp)
 
-拿第一条拆开看一下。
+往下翻到第 187 帧。上一条还是 docs.office.test，怎么突然就多出来这么长一串？再往下居然还排上号了。
+
+[![第 187 帧开始，查询域名前面出现了从 01 到 10 的连续编号](/materials/shift-archive/dns-parts.webp)](/materials/shift-archive/dns-parts.webp)
+
+图里右边显示不全，拿编号 01 的完整域名拆开看一下。
 
 **01** 是编号，接下来是 **1f8b08000000000002ff25cb4d0ac230**，最后是每一条都有的 **diag-cache.office.test**。
 
