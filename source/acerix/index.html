@@ -108,6 +108,8 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
 #entrance:not([hidden])~*{pointer-events:none}
 #entrance[data-error] #loadTrack,#entrance[data-error] #loadAmount{display:none}
 #entrance[data-error] #loadText{margin:24px auto 0;text-align:center}
+#stage.arrival{z-index:1}
+#hud,#meter,#status{z-index:2}
 </style>
 </head>
 <body>
@@ -271,7 +273,7 @@ function waitFrame(){
  });
  window.addEventListener('pointermove',e=>{
    if(!ready)return;
-   if(drag||p*endCue<.552)wake();
+   if(drag||(!playing&&p*endCue<.552))wake();
    mx=e.clientX*2/innerWidth-1;my=e.clientY*2/innerHeight-1;
    if(drag&&drag.id===e.pointerId)goal=clamp(drag.p+(drag.y-e.clientY)/(endCue*Math.max(640,innerHeight*1.52)));
  });
@@ -285,8 +287,8 @@ function waitFrame(){
    if(!ready)return;
    if(e.ctrlKey||e.altKey||e.metaKey)return;
    const commands={
-     '1':()=>seek(.185/endCue),'2':()=>seek(curtainOnly ? .331/endCue : .526),
-     '3':()=>seek(curtainOnly ? 1 : .998),'4':()=>seek(curtainOnly ? 1 : .797),
+     '5':replayRoll,'1':()=>seek(.185/endCue),'2':()=>seek(curtainOnly ? .331/endCue : .526),
+     '3':()=>seek(1),'4':()=>seek(curtainOnly ? 1 : .797),
      ' ':()=>play(!playing),b:()=>play(!(playing&&direction<0),-1),r:()=>seek(0),home:()=>seek(0),end:()=>seek(1),
      arrowdown:()=>seek(goal+.025,false),arrowright:()=>seek(goal+.025,false),
      arrowup:()=>seek(goal-.025,false),arrowleft:()=>seek(goal-.025,false),
@@ -308,11 +310,11 @@ function resetMeter(){
 }
 function readMeter(now){
  if(meter.hidden)return;
- const track=visible?(movie===reverse?'倒放':'绘制'):'舞台';
- const quality=visible?movie.getVideoPlaybackQuality?.():null;
+ const track=flightShown?'卷轴':visible?(movie===reverse?'倒放':'绘制'):'舞台';
+ const quality=visible&&!flightShown?movie.getVideoPlaybackQuality?.():null;
  const dropped=quality?.droppedVideoFrames;
- const committed=quality?quality.totalVideoFrames-dropped:visible?(lastPresented||mediaFrames):stageFrames;
- const idle=!playing&&!following&&p===goal;
+ const committed=quality?quality.totalVideoFrames-dropped:visible&&!flightShown?(lastPresented||mediaFrames):stageFrames;
+ const idle=!playing&&!following&&!flightRunning&&p===goal;
  if(idle){
    if(!pausedReport||track!==phase){
      const last=track===phase&&measured!==null?'  ·  '+measured+' FPS':'';
@@ -363,6 +365,76 @@ function hud(p,progress){
  range.value=Math.round(10000*progress);range.style.setProperty('--p',progress*100+'%');
 }
 
+
+// A separate cue begins on the last painted frame. World units are pixels on
+// the 3840 x 2400 stage. The lens sits at z=0, looking toward positive z.
+const flightDuration=1.10,settleEnd=1.74,lens=4000;
+function rollPose(seconds){
+ const t=clamp(seconds/flightDuration),s=Math.max(0,seconds-flightDuration);
+ const u=1-t,e=Math.exp(-8*s)*(1-smooth(.39,.60,s)),jump=Math.abs(Math.sin(15*s))*e;
+ // Cubic, spanning the camera plane and arcing over the left of the title.
+ const bez=(a,b,c,d)=>a*u*u*u+3*b*u*u*t+3*c*u*t*t+d*t*t*t;
+ const z=bez(-430,2180,2080,4000)-230*jump;
+ const cx=bez(-645,390,-420,-914)-28*jump;
+ const cy=bez(250,-43,-920,-154)-66*jump;
+ const turn=1-Math.pow(u,1.24);
+ const az=-.096-2*Math.PI*1.14*(1-turn)+.138*e*Math.sin(s*21);
+ const pitch=.604+.68*Math.sin(u*7.8)*u-.23*jump;
+ const spin=1.36+Math.PI*3.4*(1-turn)+.38*e*Math.sin(19*s);
+ const axis=[Math.cos(az)*Math.cos(pitch),Math.sin(az)*Math.cos(pitch),Math.sin(pitch)];
+ const pivot=[cx,cy,z];
+ const project=side=>{
+   const k=lens/Math.max(80,z+side*axis[2]*252);
+   return [(cx+side*axis[0]*252)*k,(cy+side*axis[1]*252)*k];
+ };
+ const a=project(-1),b=project(1);
+ const radius=43*lens/Math.max(80,z);
+ const fall=1-smooth(.73*flightDuration,flightDuration,seconds);
+ const tremor=s>0?Math.exp(-9.7*s)*(1-smooth(.32,.56,s)):0;
+ const shakeX=13*tremor*Math.sin(84*s),shakeY=31*tremor*Math.sin(65*s);
+ return {pivot,axis,spin,a,b,radius,shakeX,shakeY,contact:(1-fall)*(1-jump),z};
+}
+let flightTime=0,flightLast=null,flightFrame=-1,flightRunning=false,flightShown=false;
+function stageShift(dx,dy){
+ const v=dx||dy?'translate3d('+(dx/38.4)+'%,'+(dy/24)+'%,0) scale('+(1+Math.max(Math.abs(dx)/1920,Math.abs(dy)/1200))+')':'';
+ canvas.style.transform=forward.style.transform=reverse.style.transform=v;
+}
+function hideRoll(){
+ if(flightShown){
+   canvas.classList.remove('arrival');stageShift(0,0);
+   flightShown=false;lastPose=NaN;
+ }
+ flightLast=null;flightTime=0;flightFrame=-1;flightRunning=false;
+}
+function advanceRoll(now,cue){
+ const entering=visible&&cue>=.99999&&goal>=.99999&&!(playing&&direction<0);
+ if(!visible||cue<.945||(!entering&&flightTime<=0)){hideRoll();return;}
+ if(entering&&(movie.seeking||movie.readyState<2||frameOnTrack(cue)!==Math.min(finalIndex,Math.floor(movie.currentTime*fps+.001))))return;
+ const elapsed=flightLast===null?0:clamp((now-flightLast)*.001,0,.08);
+ flightLast=now;
+ if(entering)flightTime=Math.min(settleEnd,flightTime+elapsed);
+ else flightTime=Math.max(0,Math.min(flightTime,flightDuration)-elapsed*2.25);
+ if(!entering&&!flightTime){hideRoll();return;}
+ flightRunning=entering?flightTime<settleEnd:flightTime>0;
+ if(!flightRunning)flightLast=null;
+ const tick=Math.floor(flightTime*fps+.001);
+ if(tick===flightFrame)return;
+ flightFrame=tick;
+ const sample=flightTime===settleEnd?settleEnd:tick/fps;
+ if(sample<.082){
+   if(flightShown){canvas.classList.remove('arrival');stageShift(0,0);flightShown=false;lastPose=NaN}
+   return;
+ }
+ const motion=rollPose(sample);
+ live.roll(motion);stageFrames++;
+ stageShift(motion.shakeX,motion.shakeY);
+ if(!flightShown){canvas.classList.add('arrival');flightShown=true;lastPose=NaN;}
+}
+function replayRoll(){
+ if(!ready)return;
+ hideRoll();seek(1);
+}
+window.Acerix.replayRoll=replayRoll;
 
 function showFilm(on){
  const next=on?movie:null;
@@ -580,6 +652,7 @@ async function warmStage(){
  for(const cue of [0,.31,entry,0]){
    await nextFrame();
    if(failed||lost)throw Error('Graphics context lost');
+   if(cue===entry)live.roll(rollPose(flightDuration));
    live.render(cue);stageProgress+=1.5;record('stage',0);
  }
  live.finish();
@@ -597,7 +670,7 @@ async function boot(){
    if(!rig?.model?.[0]||!rig.wet)throw Error('Invalid brush model');
    report(93,'正在准备正放与倒放');
    const mark=options.get('focus')||(options.has('detail')?'paint':'');
-   const marks={paint:entry,thin:.668,brushes:.791,blue:.668,red:.863,lift:.72,final:1};
+   const marks={scroll:1,paint:entry,thin:.668,brushes:.791,blue:.668,red:.863,lift:.72,final:1};
    const start=Object.hasOwn(marks,mark)?marks[mark]:0;
    const at=indexAt(start);
    [blobURL,reverseBlob]=await Promise.all([
@@ -617,7 +690,7 @@ async function boot(){
    ready=true;last=deadline=0;clockOrigin=null;resetMeter();
    cover.hidden=true;$('hud').inert=false;
    if(options.has('stats'))toggleMeter(true);
-   if(options.has('play'))play(true);
+   if(options.has('play')&&mark!=='scroll')play(true);
    wake();
  }catch(err){stopAtGate(err)}
 }
@@ -734,9 +807,10 @@ function draw(now,mediaTime){
    if(running)pauseClock();
    showScene(cue);
  }else filmAt(cue);
+ advanceRoll(now,cue);
  hud(cue,p);readMeter(now);
  if(!playing)updateText('label',p>.999?'重播':'播放');
- if((realtime&&live&&(playing||x!==X||y!==Y))||(!running&&goal!==p&&movie!==reverse))wake();
+ if((flightRunning&&!running)||(realtime&&live&&(playing||x!==X||y!==Y))||(!running&&goal!==p&&movie!==reverse))wake();
  else if(!running){last=0;deadline=0;}
 }
 for(const track of [forward,reverse]){
@@ -751,6 +825,7 @@ for(const track of [forward,reverse]){
  });
 }
 function suspend(){
+ flightLast=null;
  last=0;deadline=0;cancelAnimationFrame(frameId);frameId=0;
  pauseClock();resetMeter();
 }
@@ -4628,7 +4703,7 @@ void main() {
 
  let renderer=null;
  {
-   try{renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'default'});}
+   try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:false,depth:false,stencil:false,powerPreference:'default'});}
    catch{renderer=null;}
  }
  const surfaces=new Set();
@@ -4768,12 +4843,13 @@ function panel(layer,x0,y0,W,H,z){
 }
 const backdrop=panel(U.pulp,-2400,-760,4800,1520,0);
 backdrop.children[0].layers.enable(2);
+backdrop.children[0].layers.enable(3);
 const paperBackings=[null,null];
 function preparePaper(i){
  if(!paperBackings[i]){
    const tex=new T.WebGLRenderTarget(display.width,display.height,{depthBuffer:false,minFilter:T.LinearFilter});
    backdrop.visible=true;scene.background=null;
-   U.night.value=i;cam.layers.set(2);
+   U.night.value=i;cam.layers.set(2+i);
    renderer.setRenderTarget(tex);renderer.render(scene,cam);
    backdrop.visible=false;
    paperBackings[i]=tex;
@@ -4848,6 +4924,7 @@ void main(){
  gl_FragColor=vec4(c,1.);
 }`;
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+ depthTest:false,depthWrite:false,
  uniforms:{...U,dayTex:{value:targets[0].texture},nightTex:{value:targets[1].texture}},
  vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:finalFX
 })));
@@ -5137,6 +5214,8 @@ const deck=cut(-874,675,1748,314,57,1.1,({g,fill,line,dot})=>{
    line('M'+x+' '+y+'q43 -3 70 0',rnd(1.1,3.4),i%2?stock:shade)
  }
 });
+// The deck is the bottommost static prop. Bake it into the night backing.
+if(renderer)deck.children[0].layers.set(3);
 const apron=cut(-900,770,1800,302,85,1.24,({g,fill,die,dot,line})=>{
  let d='M-868 874H868V1053H-868Z';
  die(d,stock,12);fill(d,'#5c3024',5);
@@ -5827,7 +5906,7 @@ lettering=function(){
 }
  // Same paper plates and key poses on browsers with no WebGL 2 context.
 function canvasVenue(){
- const ctx=canvas.getContext('2d',{alpha:false});
+ const ctx=canvas.getContext('2d',{alpha:true});
  if(!ctx)throw Error('Canvas unavailable');
  const {width:W,height:H}=display, unit=H/1000;
  const layers=[];
@@ -5903,16 +5982,179 @@ function canvasVenue(){
  };
 }
 
+// Analytic 3D cardboard roll. One bounded draw, no extra render targets.
+// The paper, spiral and cuffs are independent from the flight path.
+const rollFragment=`
+varying vec2 ndc;
+uniform vec3 centre,axis;
+uniform vec4 ends;
+uniform float spin,contact,radius;
+uniform sampler2D stock;
+const float PI=3.141592654;
+float sat(float v){return clamp(v,0.,1.);}
+float band(float d,float w,float aa){return 1.-smoothstep(w-aa,w+aa,abs(d));}
+vec3 kraft(float l,float h,float edge,float fleck){
+ vec3 c=mix(vec3(.315,.135,.051),vec3(.93,.672,.351),l);
+ c+=vec3(.1,.093,.067)*h;
+ return c*(1.-edge*.38)+vec3(.96,.74,.45)*fleck;
+}
+void main(){
+ vec2 p=ndc*vec2(1920.,-1200.);
+ vec3 ray=normalize(vec3(p,4000.));
+ float dr=dot(ray,axis),cr=dot(centre,axis);
+ vec3 v=ray-axis*dr,w=centre-axis*cr;
+ float a=dot(v,v),b=dot(v,w),k=dot(w,w)-1849.;
+ float det=b*b-a*k;
+ float side=(b-sqrt(max(det,0.)))/max(.000001,a);
+ float x=side*dr-cr;
+ vec2 ab=ends.zw-ends.xy;
+ float lift=1.-contact;
+ vec2 ap=p-ends.xy-vec2(9.,15.)*(1.+lift*4.);
+ vec2 along=ab/max(.01,length(ab));
+ vec2 shadowPoint=vec2(dot(ap,along)-.5*length(ab),dot(ap,vec2(-along.y,along.x)));
+ vec2 outside=abs(shadowPoint)-vec2(.5*length(ab),.81*radius);
+ float d=length(max(outside,vec2(0.)))+min(max(outside.x,outside.y),0.)-.19*radius;
+ float wshadow=13.+lift*42.;
+ float shadow=contact*(.32*(1.-smoothstep(-wshadow,wshadow*1.65,d))+.12*(1.-smoothstep(-3.,8.,d)));
+ vec4 outCol=vec4(vec3(.21,.091,.041)*shadow,shadow);
+ vec3 ref=normalize(vec3(-axis.y,axis.x,0.));
+ vec3 up=cross(axis,ref);
+ float signEnd=cr<0.?1.:-1.;
+ float cap=(cr+signEnd*252.)/(abs(dr)<.00001?.00001:dr);
+ vec3 capPoint=ray*cap-centre-signEnd*252.*axis;
+ float r=length(capPoint);
+ bool hitCap=cap>0.&&r<=43.&&abs(cr)>252.;
+ bool hitBody=side>0.&&det>=0.&&abs(x)<=252.;
+ if(!hitCap&&!hitBody){gl_FragColor=outCol;return;}
+ float aa=clamp(centre.z/4000.,.05,1.4);
+ vec3 norm=hitCap?capPoint/max(.001,r):normalize(ray*side-centre-axis*x);
+ float phi=atan(dot(norm,up),dot(norm,ref))+spin;
+ vec2 uv=hitCap?vec2(cos(phi),sin(phi))*r:vec2(x,phi*43.);
+ float grain=texture2D(stock,uv/268.).r-.5;
+ float fibre=texture2D(stock,uv*vec2(.0024,.009)).r-.5;
+ float dust=texture2D(stock,uv/680.).r-.5;
+ vec3 col;
+ if(hitCap){
+   float coil=r+phi*1.32+grain*.68;
+   float edge=fract(coil/(PI*2.*1.32));
+   float rim=smoothstep(.54,.93,edge);
+   float wall=smoothstep(.04,.26,edge)*(1.-smoothstep(.82,.97,edge));
+   col=mix(vec3(.13,.064,.03),vec3(.746,.413,.178),wall*.9);
+   col+=vec3(.57,.48,.306)*rim*(1.-smoothstep(.87,.994,edge));
+   col*=smoothstep(2.,10.,r)*.82+.17;
+   col*=.84-.21*norm.y;
+   col=mix(col,vec3(.97,.74,.44),smoothstep(40.,42.,r));
+   col*=1.-.57*smoothstep(42.,43.,r);
+ }else{
+   float l=sat(dot(norm,normalize(vec3(-.25,-.66,-.72)))*.55+.49);
+   float shine=pow(sat(dot(norm,normalize(vec3(-.17,-.42,-.9)))),12.);
+   float seam=sin(phi+.22-.00155*x+.019*sin(x*.078)+.05*fibre+.12*grain+.052*dust)*43.;
+   float reveal=smoothstep(-.6,-.35,cos(phi+.22-.00155*x));
+   float decay=exp(-.27*abs(seam))*step(0.,seam);
+   float rim=band(seam+1.1,.78,.55*aa);
+   col=kraft(l,shine,decay*reveal,rim*.19*reveal);
+   col+=.046*sin(17.*phi+.012*x)*sin(8.*phi)*(.58+.42*fibre);
+   float strap=abs(abs(x+sin(phi*2.)*1.3)-193.);
+   float leather=band(strap,16.,aa);
+   col*=1.-.41*exp(-.28*abs(strap-17.));
+   vec3 strip=mix(vec3(.185,.080,.041),vec3(.67,.355,.153),l)+.106*shine;
+   strip+=vec3(.39,.32,.19)*band(strap,13.,aa)*smoothstep(10.,12.,strap);
+   strip*=1.-.50*band(strap-3.,1.,aa);
+   col=mix(col,strip,leather);
+   col=mix(col,vec3(.99,.77,.48),.78*band(abs(x)-248.,1.5,aa));
+   col*=1.-.43*smoothstep(249.,252.,abs(x));
+   col*=.62+.38*smoothstep(.03,.34,abs(dot(norm,ray)));
+ }
+ col+=vec3(1.,.895,.75)*(grain*.69+fibre*.54+dust*.45);
+ gl_FragColor=vec4(col,1.);
+}`;
+function makeRoll(){
+ const layer=new T.Scene();
+ const u={centre:{value:new T.Vector3()},axis:{value:new T.Vector3()},ends:{value:new T.Vector4()},
+   radius:{value:0},spin:{value:0},contact:{value:0},stock:U.pulp,box:{value:new T.Vector4()}};
+ const material=new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,
+ vertexShader:`uniform vec4 box;varying vec2 ndc;
+ void main(){ndc=mix(box.xy,box.zw,uv);gl_Position=vec4(ndc,0.,1.);}`,fragmentShader:rollFragment});
+ const face=new T.Mesh(new T.PlaneGeometry(2,2),material);
+ face.frustumCulled=false;layer.add(face);
+ return function drawProp(m){
+   const {a,b,pivot,axis,spin,contact,radius}=m;
+   u.centre.value.set(...pivot);u.axis.value.set(...axis);u.ends.value.set(...a,...b);
+   u.spin.value=spin;u.radius.value=radius;u.contact.value=contact;
+   const pad=radius*(m.z<1200?4:1.55)+175;
+   u.box.value.set((Math.min(a[0],b[0])-pad)/1920,-(Math.max(a[1],b[1])+pad)/1200,
+     (Math.max(a[0],b[0])+pad)/1920,-(Math.min(a[1],b[1])-pad)/1200);
+   renderer.setRenderTarget(null);
+   renderer.render(layer,ortho);
+ };
+}
+// Same projection on the Canvas2D fallback for browsers without WebGL.
+function roll2D(m){
+ const ctx=canvas.getContext('2d');
+ const {a,b,radius:r,contact,spin}=m,L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ ctx.clearRect(0,0,width,height);
+ ctx.save();ctx.translate(width*.5+a[0],height*.5+a[1]);ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));
+ const fill=ctx.createLinearGradient(0,-r,0,r);
+ ['#ac6633','#f9d69a','#d59756','#87421e','#462110'].forEach((c,j)=>fill.addColorStop(j/4,c));
+ ctx.shadowColor='rgba(52,25,10,'+contact*.55+')';ctx.shadowOffsetY=16;ctx.shadowBlur=20;
+ ctx.fillStyle=fill;ctx.fillRect(0,-r,L,r*2);ctx.shadowColor='transparent';
+ for(const f of [.12,.88]){
+   ctx.fillStyle='#592916aa';ctx.fillRect(L*f-.35*r,-r,.7*r,2*r);
+   ctx.fillStyle='#f3bf79';ctx.fillRect(L*f-.28*r,-r,.06*r,2*r);
+ }
+ ctx.scale(.38,1);ctx.beginPath();ctx.ellipse(0,0,r,r,0,0,Math.PI*2);ctx.fillStyle='#7b411d';ctx.fill();
+ ctx.beginPath();for(let k=0;k<=200;k++){
+   const angle=k*.15+spin,rad=k/200*r;ctx.lineTo(Math.cos(angle)*rad,Math.sin(angle)*rad);
+ }
+ ctx.lineWidth=r*.095;ctx.strokeStyle='#efbc78';ctx.stroke();ctx.restore();
+}
+const rollDraw=renderer?makeRoll():roll2D;
+
  const paperDraw=renderer?null:canvasVenue();
+ // When curtains are stationary the only moving plates are the actor and its
+ // shadow. Include their previous extents to erase all vacated pixels on seeks.
+ let previousStage=null;
+ const actorBounds=[actor,pool];
+ function updateStageRect(target,cue){
+   const mode=cue<=.376?1:cue>=.511&&!filmFailed?2:0;
+   target.scissorTest=false;
+   if(!mode){previousStage=null;return}
+   const W=target.width,H=target.height;
+   let left=W,right=0,bottom=H,top=0;
+   for(const root of actorBounds){
+     root.updateMatrixWorld(true);
+     const m=root.children[0].matrixWorld.elements;
+     const scale=.001*H*D/(D-m[14]);
+     const cx=W*.5+m[12]*scale,cy=H*.5+m[13]*scale;
+     const rx=(Math.abs(m[0])+Math.abs(m[4]))*.5*scale;
+     const ry=(Math.abs(m[1])+Math.abs(m[5]))*.5*scale;
+     left=Math.min(left,cx-rx);right=Math.max(right,cx+rx);
+     bottom=Math.min(bottom,cy-ry);top=Math.max(top,cy+ry);
+   }
+   const last=previousStage;
+   previousStage={mode,left,right,bottom,top};
+   if(!last||last.mode!==mode)return;
+   // Guard band and quad alignment keep derivative sampling identical.
+   const x0=Math.max(0,Math.floor(Math.min(left,last.left)/8)*8-8);
+   const y0=Math.max(0,Math.floor(Math.min(bottom,last.bottom)/8)*8-8);
+   const x1=Math.min(W,Math.ceil(Math.max(right,last.right)/8)*8+8);
+   const y1=Math.min(H,Math.ceil(Math.max(top,last.top)/8)*8+8);
+   if(x1>x0&&y1>y0){
+     target.scissor.set(x0,y0,x1-x0,y1-y0);
+     target.scissorTest=true;
+   }
+ }
+
 
  canvas.addEventListener('webglcontextlost',e=>{
    e.preventDefault();lost=true;
    stopAtGate(new Error('Graphics context lost'));
  });
  canvas.addEventListener('webglcontextrestored',()=>{
-   lost=false;last=0;deadline=0;lastPose=NaN;releasePaper(0);releasePaper(1);resize();wake();
+   lost=false;previousStage=null;last=0;deadline=0;lastPose=NaN;releasePaper(0);releasePaper(1);resize();wake();
  });
  return {
+   roll:rollDraw,
    render(cue){
      pose(cue,p);
      if(paperDraw){paperDraw(cue);return;}
@@ -5920,6 +6162,7 @@ function canvasVenue(){
    if((i===0&&cue>.4221)||(i===1&&cue<.2349))continue;
    targets[i].setSize(display.width,display.height);
    preparePaper(i);U.night.value=i;cam.layers.set(i);
+   if(i===1)updateStageRect(targets[i],cue);
    renderer.setRenderTarget(targets[i]);renderer.render(scene,cam)
  }
  renderer.setRenderTarget(null);renderer.render(post,ortho);
