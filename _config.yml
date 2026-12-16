@@ -21,3 +21,7 @@ journal_sections:
   - Misc
   - Pwn
 comments_repository: laity6767/laity6767.github.io
+
+# Serve the standalone Acerix preview without the blog layout.
+skip_render:
+  - "acerix/**"
