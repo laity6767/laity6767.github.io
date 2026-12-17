@@ -251,6 +251,16 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
 @media(min-width:851px){#chapterList{width:9.15vw;left:2.65vw}}
 
 #deck:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.22}
+/* Optical correction for type on the receding part of the map. */
+@media(min-aspect-ratio:13/10){
+ #atlas .blueSection>svg[height="420"]>text:nth-of-type(2){transform-origin:148px 205px;transform:scaleY(1.23)}
+ #atlas .miniPlate b{font-size:29px;margin:5px 0}
+ #atlas .sectionNotes div{font-size:21px}
+ #atlas .sectionNotes b{font-size:17px}
+}
+@media(max-height:510px){
+ #atlas #atlasTop{background:linear-gradient(90deg,#080706b3,transparent 28%,transparent 72%,#080706b3)}
+}
 #atlasProps{position:absolute;inset:0;pointer-events:none;opacity:0}
 #atlas .prop{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;flex-direction:column;gap:4px;touch-action:none;white-space:nowrap;pointer-events:none}
 #atlas.landed .prop{pointer-events:auto}
@@ -7606,12 +7616,28 @@ function installAtlas(){
  // Project the paper by material coordinate. Zero sticks to the spool,
  // one is the last row seen on the open map. Perspective flattens out
  // into a round shoulder as the paper bends up at the far end.
- let feed=0,view=null,span=0,startV=0;
+ let initialInset=0,shoulderGain=.055,shoulderWidth=.108,feed=0,view=null,span=0,startV=0;
  function sizes(){
    w=innerWidth;h=innerHeight;wide=w/1440;high=h/900;
-   const compact=w<851&&w/h<1.35;
-   fx=wide*(compact?1.34:.86);fy=Math.min(.67*high,fx*(compact?1.17:1.03));
-   k=fy/h*(compact?.52:.86);
+   // The centre is the reading plane. Limit the horizontal lens on
+   // ultrawide screens so circles and glyphs don't stretch with the window.
+   const portrait=1-smooth(.72,1.31,w/h);
+   fx=Math.min(wide*mix(.769,1.27,portrait),.907*high);
+   fy=Math.min(.754*high,fx*mix(1.025,1.103,portrait));
+   const depth=mix(1.15,.48,portrait);
+   initialInset=0;
+   // In portrait put the heading under the chapter tabs. Keep the main
+   // plate above the controls, including on short phones.
+   if(w<=850&&h>=510&&w/h<1.08){
+     const coord=y=>(y-h*.5)/(1+depth*(y/h-.5));
+     const top=coord(104),bottom=coord(h-134);
+     fy=Math.min(fy,(bottom-top)/1394);
+     fx=Math.min(fx,fy*1.085);
+     initialInset=Math.max(0,1109+top/fy);
+   }
+   k=fy/h*depth;
+   shoulderGain=mix(.055,.004,portrait);
+   shoulderWidth=mix(.108,.10,portrait);
    startV=-h*.5/(fy-k*h*.5);
    span=h*.5/(fy+k*h*.5)-startV;
    const ratio=Math.max(1,window.devicePixelRatio||1);
@@ -7624,9 +7650,9 @@ function installAtlas(){
    const {air,phase,along,ox,oy,width,height}=view;
    const z=clamp(u),v=startV+z*span;
    const yp=.5+fy*v/h/(1-k*v);
-   const bend=.46;
-   const yb=yp*(1+.58*Math.pow(Math.max(0,1-yp/bend),2));
-   const shoulder=yb+.50*bend*Math.pow(Math.max(0,1-yb/bend),2);
+   // Give the far rows some vertical space before the sheet turns up.
+   const yb=yp+shoulderGain*smooth(.043,.197,yp)*(1-smooth(.197,.5,yp));
+   const shoulder=yb+shoulderWidth*Math.pow(Math.max(0,1-yb/.348),3);
    const wave=phase-5.35*z;
    const waveAmp=air?air*(z**.82):0;
    const push=waveAmp&&waveAmp*(.81*Math.sin(wave)+.19*Math.sin(1.91*wave+1.15));
@@ -7659,9 +7685,10 @@ function installAtlas(){
    el.style.transform='matrix3d('+[1,roll,0,0,(bx-ax)/H,(by-ay)/H,0,(1/b.s-1/a.s)/H,0,0,1,0,x+ax,ay+x*roll,0,1/a.s].join(',')+')';
  }
  function print(){
-   place(mast,-1109-world-feed,420,-560);
+   const offset=world+feed-initialInset*(1-smooth(0,spacing,world));
+   place(mast,-1109-offset,420,-560);
    panels.forEach((el,i)=>{
-     const v=i*spacing-672-world-feed;
+     const v=i*spacing-672-offset;
      const parts=el.children;
      place(parts[0],v,1060,-560);
      place(parts[1],v+97,308,-444);
