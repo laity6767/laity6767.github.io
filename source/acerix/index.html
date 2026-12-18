@@ -385,12 +385,7 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
  #atlasTop .campus{display:none}
  #atlasTop .campus+#backstage{margin-left:auto}
 }
-</style><style>#landingPlate{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-@media (min-aspect-ratio:2/1),(max-aspect-ratio:13/10){#landingPlate{object-fit:contain}}
-#skipFilm{display:inline-flex;color:#fce4a9;background:#402516;font:600 14px/1 system-ui;min-height:43px;letter-spacing:.06em;text-decoration:none;padding:10px 22px;margin:22px 5px 0}
-#fullShow{display:none}
-.plateOnly #fullShow{display:flex;text-decoration:none;font:600 13px system-ui;padding:8px 16px;min-height:42px;background:#3d2318;color:#fff0cc}
-.plateOnly #hud :is(#play,#save,#reset,.readout),.phone #save{display:none}
+</style><style>.phone #save{display:none}
 .phone :is(button,a){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .phone #hud header{padding:calc(env(safe-area-inset-top) + 14px) max(16px,env(safe-area-inset-right)) 18px max(16px,env(safe-area-inset-left))}
 .phone #hud footer{padding:18px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
@@ -437,7 +432,6 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
  #bill #seal{width:54px;height:54px}
  #bill h1{font-size:30px}
  #bill #loadTrack{margin-top:15px}
- #skipFilm{margin-top:10px}
  .phone #hud #hint{display:none}
  .phone #atlas #chapterList{display:none}
  .phone #atlas #atlasSteps{bottom:calc(6px + env(safe-area-inset-bottom))}
@@ -483,11 +477,11 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
   <h1>Acerix</h1><div class="subtitle">纸板剧场</div>
   <div id="loadTrack" role="progressbar" aria-label="准备进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadFill"></i></div>
   <div id="loadNotes"><span id="loadText" role="status">正在准备剧场</span><span id="loadAmount">0%</span></div>
-  <a href="?focus=map" id="skipFilm">直接进入地图</a><button id="retry" type="button" hidden>重新加载</button>
+  <button id="retry" type="button" hidden>重新加载</button>
  </div>
 </section>
 
-<img hidden id="landingPlate" alt=""><canvas id="stage" aria-label="只有真正的勇者才能拔出石中剑。向下滚动或向上拖动，拔出石中剑，拉开纸幕，观看画笔写出 Acerix"></canvas>
+<canvas id="stage" aria-label="只有真正的勇者才能拔出石中剑。向下滚动或向上拖动，拔出石中剑，拉开纸幕，观看画笔写出 Acerix"></canvas>
 <video id="performance" style="visibility:hidden" width="3840" height="2400" aria-hidden="true" muted playsinline preload="none" disablepictureinpicture></video>
 <div id="hud" inert>
  <header>
@@ -495,7 +489,7 @@ button:hover,a:hover{background:#312015;color:#ffedc1}
   <svg width="29" height="29" viewBox="0 0 32 32"><path d="M2 28 16 3 30 28H24L16 13 8 28Z" fill="currentColor" stroke="none"/><path d="M1 24Q14 23 30 12" stroke="var(--cut)" stroke-width="5"/><path d="M1 24Q14 23 30 12M27 2V9M23.5 5.5H30.5"/></svg>
   <strong>Acerix</strong><i></i><span>纸板剧场</span>
  </div>
- <nav><a href="./?play=1" id="fullShow">完整剧场</a>
+ <nav>
   <button id="play" aria-label="播放或暂停" title="播放或暂停 (Space) · 倒放 (B) · 帧率 (F)"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path id="symbol" d="M4 2L14 8L4 14Z" fill="currentColor"/></svg><span id="label">播放</span></button>
   <button class="round" id="reset" aria-label="回到开头" title="回到开头 (R)"><svg width="17" height="17" viewBox="0 0 20 20"><path d="M3 4V10H9M3 10A7 7 0 1 1 5 15"/></svg></button>
   <a class="round" id="save" href="./index.html" download="index.html" title="下载单文件 index.html" aria-label="下载单文件 index.html"><svg width="17" height="17" viewBox="0 0 20 20"><path d="M10 2V13M5 8L10 13 15 8M3 14V17H17V14"/></svg></a>
@@ -701,7 +695,6 @@ function waitFrame(){
  const range=$('progress');
  let p=0,goal=0,playing=false,drag=null,mx=0,my=0,x=0,y=0;
  function play(on,dir=1){
-   if(plateOnly)return;
    if(!ready)return;
    if(phone&&!on&&running)pauseClock();
    if(on&&dir!==direction)pauseClock();
@@ -718,9 +711,9 @@ function waitFrame(){
    $('symbol').setAttribute('d',on?'M3 2H6V14H3ZM10 2H13V14H10Z':'M4 2L14 8L4 14Z');
    $('label').textContent=on?'暂停':p>.999?'重播':'播放';
  }
- function seek(t,jump=true){if(!ready||plateOnly)return;play(false);goal=clamp(t);wake();if(jump)p=goal}
+ function seek(t,jump=true){if(!ready)return;play(false);goal=clamp(t);wake();if(jump)p=goal}
  window.addEventListener('wheel',e=>{
-   if(atlas.wheel(e)||plateOnly)return;
+   if(atlas.wheel(e))return;
    if(!ready){if(e.cancelable&&!e.ctrlKey&&!e.metaKey)e.preventDefault();return;}
    if(e.ctrlKey||e.metaKey||!e.deltaY)return;
    if(e.cancelable)e.preventDefault();
@@ -731,7 +724,7 @@ function waitFrame(){
    goal=clamp(goal+clamp(delta/(endCue*clamp(innerHeight*4.12,2300,4150)),-.17,.17));
  },{passive:false,capture:true});
  canvas.addEventListener('pointerdown',e=>{
-   if(!ready||atlas.active()||plateOnly)return;
+   if(!ready||atlas.active())return;
    if(e.button!==0||!e.isPrimary)return;
    seek(p);drag={id:e.pointerId,y:e.clientY,p};canvas.setPointerCapture(e.pointerId);
  });
@@ -828,7 +821,7 @@ function hud(p,progress){
    const label=$('sceneTitle');
    label.dataset.act='A C E R I X   /   0'+(phase+1);
    updateText('sceneTitle',['石中剑','幕布升起','魔法师','画笔登场','方向地图'][phase]);
-   updateText('instruction',plateOnly?(directAtlas?'卷轴即将展开':'轻触地图展开'):progress>.9999?'轻触地图展开':playing?'正在播放 · 轻触暂停':progress<.01?'向上滑动，拔出石中剑':'上滑前进 · 下滑倒放');
+   updateText('instruction',progress>.9999?'轻触地图展开':playing?'正在播放 · 轻触暂停':progress<.01?'向上滑动，拔出石中剑':'上滑前进 · 下滑倒放');
  }
  $('phase').classList.toggle('actor',phase>=2);
  updateText('phase',['石中剑','开幕','魔法师','绘制','Acerix'][phase]);
@@ -965,7 +958,7 @@ function rollPose(seconds){
 let flightTime=0,flightLast=null,flightFrame=-1,flightRunning=false,flightShown=false;
 function stageShift(dx,dy){
  const v=dx||dy?'translate3d('+(dx/38.4)+'%,'+(dy/24)+'%,0) scale('+(1+Math.max(Math.abs(dx)/1920,Math.abs(dy)/1200))+')':'';
- canvas.style.transform=forward.style.transform=reverse.style.transform=v;if(plateOnly)poster.style.transform=v;
+ canvas.style.transform=forward.style.transform=reverse.style.transform=v;
 }
 function hideRoll(){
  atlas.arm(false);atlas.clearSeat();
@@ -979,7 +972,7 @@ function advanceRoll(now,cue){
  if(atlas.active()){flightRunning=false;return;}
  const entering=visible&&cue>=.99999&&goal>=.99999&&!(playing&&direction<0);
  if(!visible||cue<.945||(!entering&&flightTime<=0)){hideRoll();return;}
- if(!plateOnly&&entering&&(movie.seeking||movie.readyState<2||frameOnTrack(cue)!==Math.min(finalIndex,Math.floor(movie.currentTime*fps+.001))))return;
+ if(entering&&(movie.seeking||movie.readyState<2||frameOnTrack(cue)!==Math.min(finalIndex,Math.floor(movie.currentTime*fps+.001))))return;
  const elapsed=flightLast===null?0:clamp((now-flightLast)*.001,0,.08);
  flightLast=now;
  if(entering)flightTime=flightTime+elapsed;
@@ -988,9 +981,6 @@ function advanceRoll(now,cue){
  flightRunning=entering?true:flightTime>0;
  if(!flightRunning)flightLast=null;
  atlas.arm(entering&&flightTime>=1.95);
- if(entering&&flightTime>=2.13&&directAtlas){
-   directAtlas=false;atlas.begin();flightRunning=false;return;
- }
  const tick=Math.floor(flightTime*fps+.001);
  if(tick===flightFrame)return;
  flightFrame=tick;
@@ -1199,7 +1189,7 @@ function stopAtGate(error){
  forward.pause();reverse.pause();
  cover.hidden=false;cover.setAttribute('data-error','');
  $('hud').inert=true;
- updateText('loadText',error?.name==='MediaError'?'浏览器未能解码剧场视频，可以直接进入地图。':'剧场未能准备完成，请检查网络后重试。');
+ updateText('loadText',error?.name==='MediaError'?'浏览器未能解码剧场视频，请重新加载或换用其他浏览器重试。':'剧场未能准备完成，请检查网络后重试。');
  $('retry').hidden=false;
  console.error('Acerix',error);
 }
@@ -1256,7 +1246,6 @@ async function boot(){
  try{
    $('hud').inert=true;cover.hidden=false;
    report(0,'正在准备剧场');
-   if(plateOnly)return await openPlate();
    if(!forward.canPlayType('video/mp4'))throw mediaFailure();
    const [a,b,model]=await Promise.all([
      asset('forward',source),phone?null:asset('reverse',reverseSource),
@@ -1266,7 +1255,7 @@ async function boot(){
    if(!phone&&(!rig?.model?.[0]||!rig.wet))throw Error('Invalid brush model');
    report(93,phone?'正在准备手机画面':'正在准备正放与倒放');
    const mark=options.get('focus')||(options.has('detail')?'paint':'');
-   const marks={atlas:1,scroll:1,paint:entry,thin:.668,brushes:.791,blue:.668,red:.863,lift:.72,final:1};
+   const marks={paint:entry,thin:.668,brushes:.791,blue:.668,red:.863,lift:.72,final:1};
    const start=Object.prototype.hasOwnProperty.call(marks,mark)?marks[mark]:0;
    const at=indexAt(start);
    [blobURL,reverseBlob]=await Promise.all([
@@ -1286,7 +1275,7 @@ async function boot(){
    ready=true;last=deadline=0;clockOrigin=null;resetMeter();
    cover.hidden=true;$('hud').inert=false;
    if(options.has('stats'))toggleMeter(true);
-   if(options.has('play')&&mark!=='scroll'&&mark!=='atlas')play(true);
+   if(options.has('play'))play(true);
    wake();
  }catch(err){stopAtGate(err)}
 }
@@ -1343,7 +1332,6 @@ function crossBack(){
  selectTrack(forward);wake();
 }
 function draw(now,mediaTime){
- if(plateOnly){if(!atlas.active()){advanceRoll(now,1);if(flightRunning)wake()}return}
  if(phone&&!running&&(!playing||direction<0||seekOnly)){scrubPhone(now);return}
  if(document.hidden||(lost&&!visible))return;
  const dt=last?clamp((now-last)*.001,0,.065):1/fps;last=now;
@@ -5371,40 +5359,7 @@ function drawRigid(ctx,m){
  ctx.restore();
 }
 
-// A link to the scroll needs only the last stage plate. No video decoder,
-// offscreen theatre or paint rig is started on this path.
-const landing=options.get('focus'),instant=landing==='map';
-const plateOnly=instant||(!localFilm&&(phone||options.has('quick'))&&['atlas','scroll'].includes(landing));
 let seekOnly=false;
-const poster=$('landingPlate');
-function fastStage(){
-  canvas.width=width;canvas.height=height;
-  document.body.classList.add('plateOnly');
-  return {roll:roll2D};
-}
-async function openPlate(){
-  live=fastStage();
-  report(18,'正在布置地图');
-  if(!instant){
-    const waitPlate=new Promise(resolve=>{
-      const timer=setTimeout(()=>resolve(false),8500);
-      poster.onload=()=>{clearTimeout(timer);resolve(true)};
-      poster.onerror=()=>{clearTimeout(timer);resolve(false)};
-      poster.src='./ending.webp';
-    });
-    const [ok]=await Promise.all([waitPlate,atlas.prepareMap()]);
-    if(!ok){location.replace('?focus=map');return}
-    poster.hidden=false;
-  }
-  visible=true;p=goal=1;
-  ready=true;status.hidden=true;cover.hidden=true;
-  hud(p,p);$('hud').inert=false;
-  if(instant){
-    flightShown=true;flightTime=2.2;
-    atlas.instant();return;
-  }
-  wake();
-}
 // Manual seeking keeps drag/rewind available with a single mobile decoder.
 // Autoplay normally uses the native video clock, with this path as a fallback.
 function scrubPhone(now){
@@ -7885,7 +7840,6 @@ function installAtlas(){
    world=goal=0;current=-1;layout();return true;
  }
  function change(to){
-   if(instant&&!to){location.assign('./?play=1');return}
    if(to&&!start())return;
    target=to;pan=null;prev=0;
    if(reduced)open=playhead=target;
@@ -8569,10 +8523,10 @@ function installAtlas(){
    if(commands[e.key]){e.preventDefault();commands[e.key]()}
    return true;
  }
- return {arm,begin,active,wheel,key,instant(){if(start()){open=playhead=target=1;drawTransition();frame.classList.add('landed')}},prepareMap,seat,clearSeat,home:()=>change(0)};
+ return {arm,begin,active,wheel,key,prepareMap,seat,clearSeat,home:()=>change(0)};
 }
 
-let directAtlas=options.get('focus')==='atlas';
+
 const embeddedMap=''; const atlas=installAtlas();
 boot();
 </script>
