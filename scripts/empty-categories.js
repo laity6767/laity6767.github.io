@@ -6,15 +6,31 @@ hexo.extend.generator.register('empty-category-indexes',function(locals){
   }));
 });
 
-// Hexo only emits category pages with posts. Keep empty journal sections reachable.
+// Compare full paths since both collections have directions with identical names.
 hexo.extend.generator.register('empty-journal-sections', function (locals) {
-  const journal = locals.categories.findOne({name: '个人手记'});
-  return this.config.journal_sections.flatMap(name => {
-    if (journal && locals.categories.findOne({parent: journal._id, name})) return [];
-    return [{
-      path: 'categories/' + this.config.category_map['个人手记'] + '/' + name + '/index.html',
-      layout: 'category',
-      data: {category: name}
-    }];
-  });
+  const config = this.config;
+  const journal = `categories/${config.category_map['个人手记']}/`;
+  const published = new Set(locals.categories.filter(c => c.length).map(c => c.path));
+  const pages = [];
+  for (const section of config.journal_sections) {
+    for (const direction of [null, ...config.journal_directions]) {
+      const base = journal + section + '/' + (direction ? direction + '/' : '');
+      if (published.has(base)) continue;
+      pages.push({
+        path: base + 'index.html',
+        layout: 'category',
+        data: {base, category: direction || section}
+      });
+    }
+  }
+
+  // Preserve bookmarks for the two former journal tabs.
+  for (const name of ['Misc', 'Pwn']) {
+    const target = encodeURI(config.root + journal + '校赛/' + name + '/');
+    pages.push({
+      path: journal + name + '/index.html',
+      data: `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${target}"><a href="${target}">校赛 · ${name}</a>`
+    });
+  }
+  return pages;
 });

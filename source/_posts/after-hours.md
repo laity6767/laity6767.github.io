@@ -3,7 +3,7 @@ title: "消失的夜间巡检记录（待修改）"
 date: "2026-12-19"
 slug: "after-hours"
 cover: traffic-four
-categories: ["个人手记", "训练"]
+categories: ["个人手记", "训练", "Misc"]
 tags: ["CTF", "Misc", "流量分析", "Wireshark", "ICMP", "Base64"]
 description: "明明写着一共 12 段，去完重怎么还剩 13 行？我把第 11 段的两行对到最后才看出来。"
 ---

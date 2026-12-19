@@ -4,12 +4,11 @@ const groups = Object.entries(config.category_map).map(([name, slug]) => {
   return { name, slug, posts: cat ? cat.posts.sort('date', -1).toArray() : [] };
 });
 const group = groups.find(g => g.name === initialCategory) || groups.find(g => g.slug === 'journal') || groups[0];
-const currentSection = typeof sectionName === 'string' ? sectionName : null;
-const posts = currentSection
-  ? group.posts.filter(post => post.categories.some(cat => cat.name === currentSection))
-  : group.posts;
+const currentSection = typeof sectionName === 'string' && sectionName || null;
+const currentDirection = typeof directionName === 'string' && directionName || null;
+const posts = currentSection ? (page.posts ? page.posts.toArray() : []) : group.posts;
 %>
-<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=2">
+<link rel="stylesheet" href="<%= url_for('archive-shelf.css') %>?v=3">
 <section id="archive-shelf" class="container shelf" aria-label="分类档案架" data-series="<%= group.slug %>">
   <div class="shelf-head">
     <h2>分类档案架</h2>
@@ -20,11 +19,18 @@ const posts = currentSection
     </div>
   </div>
   <% if (group.name === '个人手记') { %>
-    <nav class="shelf-tabs journal-tabs" aria-label="个人手记内部分类">
+    <nav class="shelf-tabs journal-tabs" aria-label="手记合集">
       <% for (const name of [null, ...config.journal_sections]) { %>
         <a href="<%= url_for('categories/' + group.slug + '/' + (name ? name + '/' : '')) %>" <%- name === currentSection ? 'aria-current="page"' : '' %>><%= name || '全部手记' %></a>
       <% } %>
     </nav>
+    <% if (currentSection) { %>
+      <nav class="shelf-tabs journal-directions" aria-label="<%= currentSection %>方向">
+        <% for (const name of [null, ...config.journal_directions]) { %>
+          <a href="<%= url_for('categories/' + group.slug + '/' + currentSection + '/' + (name ? name + '/' : '')) %>" <%- name === currentDirection ? 'aria-current="page"' : '' %>><%= name || '全部方向' %></a>
+        <% } %>
+      </nav>
+    <% } %>
   <% } %>
   <% if (posts.length) { %>
     <div class="shelf-view" hidden>
@@ -44,7 +50,7 @@ const posts = currentSection
     </div>
     <script type="module" src="<%= url_for('archive-shelf.js') %>?v=white-green-1"></script>
   <% } else { %>
-    <div class="shelf-empty"><strong><%= currentSection || group.name %></strong><p>这个分类还没有文章。</p></div>
+    <div class="shelf-empty"><strong><%= currentDirection ? currentSection + ' · ' + currentDirection : currentSection || group.name %></strong><p>这个分类还没有文章。</p></div>
   <% } %>
   <% if (group.slug === 'thoughts') { %>
     <script type="module" src="<%= url_for('shelf-navigation.js') %>"></script>

@@ -205,6 +205,20 @@
 }
 
 .journal-tabs { margin: 0 0 16px; }
+.shelf-tabs a[aria-current]::after { content: none; }
+.journal-directions {
+  margin: -6px 0 16px;
+  gap: 5px;
+}
+.journal-directions a {
+  font-size: 14px;
+  padding: 8px 10px;
+  border-color: transparent;
+}
+@media (max-width: 420px) {
+  .journal-directions { gap: 2px; }
+  .journal-directions a { flex: 1 0 auto; padding: 10px 5px; font-size: 13px; }
+}
 
 .shelf[data-series="thoughts"] .shelf-head h2 {
   touch-action: manipulation;

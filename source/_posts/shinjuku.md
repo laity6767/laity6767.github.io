@@ -3,7 +3,7 @@ title: "新宿决战（待修改版）"
 cover: shinjuku
 date: "2026-12-04"
 slug: "shinjuku"
-categories: ["个人手记", "Misc"]
+categories: ["个人手记", "校赛", "Misc"]
 tags: ["CTF", "隐写", "NTFS"]
 description: "一个 TXT、一张图、一首歌。我以为又要打开 QSSTV 了，结果这次要用的是原来的 MP3。"
 ---

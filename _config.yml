@@ -18,9 +18,13 @@ category_map:
   个人手记: journal
   有感: thoughts
 journal_sections:
+  - 训练
+  - 校赛
+journal_directions:
   - Misc
   - Pwn
-  - 训练
+  - Web
+  - Reverse
 comments_repository: laity6767/laity6767.github.io
 
 # Serve the standalone Acerix preview without the blog layout.

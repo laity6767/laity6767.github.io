@@ -3,7 +3,7 @@ title: "丢失的交接单"
 date: "2026-12-10"
 slug: "lost-handover"
 cover: traffic-two
-categories: ["个人手记", "训练"]
+categories: ["个人手记", "训练", "Misc"]
 tags: ["CTF", "流量分析", "Wireshark", "文件恢复"]
 description: "20 条 TCP 会话里，最大的一条传了个 .dat。真正让我认出交接单的，是另一条里一个眼熟的文件头。"
 ---
