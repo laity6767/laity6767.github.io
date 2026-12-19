@@ -20,6 +20,7 @@ category_map:
 journal_sections:
   - Misc
   - Pwn
+  - 训练
 comments_repository: laity6767/laity6767.github.io
 
 # Serve the standalone Acerix preview without the blog layout.

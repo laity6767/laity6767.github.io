@@ -3,7 +3,7 @@ title: "神秘通信"
 date: "2026-12-09"
 slug: "mysterious-communication"
 cover: traffic-one
-categories: ["个人手记", "Misc"]
+categories: ["个人手记", "训练"]
 tags: ["CTF", "流量分析", "Wireshark", "CyberChef"]
 description: "解密出一段可读文本一段不可读文本该怎么做"
 ---

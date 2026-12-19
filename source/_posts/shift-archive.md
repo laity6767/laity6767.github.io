@@ -3,7 +3,7 @@ title: "失踪的值班档案"
 date: "2026-12-13"
 slug: "shift-archive"
 cover: traffic-three
-categories: ["个人手记", "Misc"]
+categories: ["个人手记", "训练"]
 tags: ["CTF", "流量分析", "Wireshark", "DNS", "GZIP"]
 description: "上一题在 HTTP 里捡了个压缩包，这题我也先把最大的文件导了出来。结果档案拆成了十段，藏在查询的域名里。"
 ---
