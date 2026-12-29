@@ -28,6 +28,11 @@
             config:
               enableRunInBackground: true
               promoteOnTimeout: true
+          - id: auto-evidence-hook
+            name: '{{BUNDLE_DIR}}/tools/auto_evidence_hook.mjs'
+            config:
+              python: '{{PYTHON_EXE}}'
+              logFile: '{{DSH_HOME}}/logs/auto-evidence-hook.jsonl'
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search

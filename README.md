@@ -1,6 +1,6 @@
 # VANGUARD CTF for DSH — 本地增强分支
 
-这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.3`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力，以及远程交互式 Pwn 的统一观测、批处理与汇总入口。
+这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.4`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力、自动工具边界钩子，以及远程交互式 Pwn 的统一观测、批处理与汇总入口。
 
 > 这是个人实验分支，不是官方上游发布。第三方技能和参考资料的权属仍归各自原作者；本仓库不包含模型权重。
 
@@ -83,6 +83,16 @@ python -I tools/pwnprobe.py decision --help
         failOnStartupError: false
 ```
 
+### 5. `auto_evidence_hook.mjs`：工具边界的自动证据检查
+
+仅靠模型记得调用 `triage_file` 仍可能漏检：模型可能自行写临时脚本下载或提取二进制。该 Cordis 插件注册在预设中，利用 DSH 的 `tools/execute` 与 `tools/post-execute` 扩展点，在一次会产生 `cwd` 的 shell 工具调用结束后：
+
+- 检查该工作目录内新增或修改的文件（新路径即使保留了较旧 mtime 也会纳入）；
+- 自动运行 `evidence_scan.py`，识别内嵌 zlib/gzip/xz/bz2/zstd 与嵌套载荷；
+- 仅当真的解出内容时，把 `[AUTO-EVIDENCE]` 报告追加到原工具结果之后，小型可读说明直接展示。
+
+原命令、退出码、stdout、stderr、文件内容和权限都不变；扫描失败不会替换原结果。默认每次最多检查 128 个最新文件，单文件上限 32 MiB，插件版本 `0.1.0`。它依赖 Node.js 22+ 与 Python；`build.py` 会在目标机器生成插件路径、解释器与日志路径。启动及命中记录写入 `DSH_HOME/logs/auto-evidence-hook.jsonl`，可用来确认新进程确实加载了钩子。
+
 ## 产物与本机数据边界
 
 仓库只包含可移植源码、模板和技能资料。以下内容由本机路径生成或属于运行时数据，不进入版本库：
@@ -132,6 +142,7 @@ python3 -I build.py --dsh-home "$HOME/.dsh" --bundle-dir "$dest" --python "$(com
 ```bash
 python -I -m unittest discover -s tests -v
 python -I tools/pwnprobe_selftest.py
+node tests/test_auto_evidence_hook.mjs
 ```
 
 手工检查自动 triage：
@@ -145,5 +156,5 @@ python -I tools/ctfkit.py triage suspicious.bin
 ## 版本
 
 - 基线：`@local/dsh-guosai-preset` `2026.29.0`
-- 当前增强版：`2026.29.3`（含 `pwnprobe.py` 与 `pwnprobe_mcp.py` `0.2.0`）
+- 当前增强版：`2026.29.4`（含 `pwnprobe.py` / `pwnprobe_mcp.py` `0.2.0` 与自动证据钩子 `0.1.0`）
 - 设计目标：用确定的工具行为补充提示词，不缩减可用工具、权限或解法范围。
