@@ -60,7 +60,8 @@ PowerShell：
 ```powershell
 $dest = "$env:USERPROFILE\.dsh\local-bundles\dsh-guosai-preset"
 New-Item -ItemType Directory -Force (Split-Path $dest -Parent) | Out-Null
-git clone https://github.com/laity6767/vanguard-ctf-dsh.git $dest
+git clone --branch dsh-guosai-preset --single-branch `
+  https://github.com/laity6767/laity6767.github.io.git $dest
 Set-Location $dest
 python -I .\build.py `
   --dsh-home "$env:USERPROFILE\.dsh" `
@@ -73,7 +74,8 @@ Bash：
 ```bash
 dest="$HOME/.dsh/local-bundles/dsh-guosai-preset"
 mkdir -p "$(dirname "$dest")"
-git clone https://github.com/laity6767/vanguard-ctf-dsh.git "$dest"
+git clone --branch dsh-guosai-preset --single-branch \
+  https://github.com/laity6767/laity6767.github.io.git "$dest"
 cd "$dest"
 python3 -I build.py --dsh-home "$HOME/.dsh" --bundle-dir "$dest" --python "$(command -v python3)"
 ```
