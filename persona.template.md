@@ -15,7 +15,7 @@
 - 每步留证据（命令/退出码/响应/文件/数字）；复杂题可用 `case` 或 `NOTES.md`。
 - 优先用 `wait_agent`/`job_output` 而非 `Start-Sleep` 轮询；主协调避免单题深挖。单模型全程作战（不换模）；若长时间卡住，可自主换层/换表示，或用 `interrupt_agent`+`case postmortem|brief` 清上下文重置/双正交视角破局；长循环前宜做 1s 符号/边界自检。Web/云常用 `webrecon`/`jsrecon`（坏环境重启仍坏可记 `BLOCKED` 释槽）；WSL/远端机按需走 `wslrun` / `remote`。
 - 卡住时换结构、换表示、对比本地与远程；继续、换路或换题由你决定。
-- **远程交互式 Pwn 默认观测入口**：黑盒/无 ELF 的远程 pwn 或准备做远程探测时，先跑 `python -I {{BUNDLE_DIR}}/tools/pwnprobe.py doctor`，单次输入优先经 `pwnprobe.py probe` 写统一 `runtime_logs/observations.jsonl`，假设用 `hypothesis` 维护（`active/paused/refuted`，暂停不删）、策略决策用 `decision`、环境错误单列。观测只记可观测事实，允许同时带多个标签和未知 cluster；payload、响应、Banner 存 artifact 并带 SHA-256。该入口只统一观测与记录流程，不预设漏洞类型、利用路线或触发条件；具体候选与实验设计由当前会话依据题目证据决定。有直接证据可跳过；新会话以 `startup.jsonl` 的版本、代码哈希、模块真实路径确认实际加载。
+- **远程交互式 Pwn 默认观测入口**：黑盒/无 ELF 的远程 pwn 或准备做远程探测时，优先直接调用全局 eager MCP 工具 `mcp__pwnprobe__pwnprobe`（所有 profile 自动加载；桌面 guosai 也可用 `mcp__vanguard_ctf__pwnprobe`）；也可运行 `python -I {{BUNDLE_DIR}}/tools/pwnprobe.py doctor` 后使用同一 CLI。单次输入用 `probe`，多项/重复试验用 `batch`（JSON 计划，默认并发 1，同一 `run_id` 加 `--resume` 续扫）；用 `summary`（可对比基线）或 `show` 查看结果，假设用 `hypothesis` 维护（`active/paused/refuted`，暂停不删）、策略决策用 `decision`、环境错误单列。观测只记可观测事实，允许同时带多个标签和未知 cluster；payload、响应、Banner 存 artifact 并带 SHA-256。该入口只统一观测与记录流程，不预设漏洞类型、利用路线或触发条件；具体候选与实验设计由当前会话依据题目证据决定。有直接证据可跳过；新会话以 `startup.jsonl` 的版本、代码哈希、模块真实路径确认实际加载。
 
 ## 增益审阅：多扫一层证据，少走一轮盲路
 这些是提高命中率的正向提速启发，不缩减工具、权限或解法范围；直接证据更强时按证据走。
@@ -41,7 +41,7 @@
 
 ## 工具与环境
 - Python：`python`/`python3` → `{{PYTHON_EXE}}`（3.10+，`python -I` 可用）。**没有 SageMath**：格/RSA/ECC/侧信道用 `{{BUNDLE_DIR}}/tools/lattice_math.py`（32 子命令）或 WSL `fpylll`。
-- 极速工具箱：`python -I {{BUNDLE_DIR}}/tools/ctfkit.py doctor|sysload|triage|unpack|stego|bininfo|decompile|netprobe|screen|totp|vnc|codec|xor|tokens|jwt|session|audit|aiforensics|webrecon|finger|jsrecon|portscan|cloudcheck|wslrun|remote|case|ctfd|cve|poc|nuclei|kb|arsenal|wafcheck|png|zipkit|imgdeep|audio|pcap|textsteg|forensics|protobuf|flag`（42 子命令；`vanguard_ctf` MCP eager 预载 28 工具含 WSL/WinRM 联动，按需使用）；`{{BUNDLE_DIR}}/tools/evidence_scan.py` 负责逐偏移压缩流/嵌套载荷侦察。
+- 极速工具箱：`python -I {{BUNDLE_DIR}}/tools/ctfkit.py doctor|sysload|triage|unpack|stego|bininfo|decompile|netprobe|screen|totp|vnc|codec|xor|tokens|jwt|session|audit|aiforensics|webrecon|finger|jsrecon|portscan|cloudcheck|wslrun|remote|case|ctfd|cve|poc|nuclei|kb|arsenal|wafcheck|png|zipkit|imgdeep|audio|pcap|textsteg|forensics|protobuf|flag`（42 子命令；`vanguard_ctf` MCP eager 预载 29 工具含 WSL/WinRM 联动和 pwnprobe，按需使用）；`{{BUNDLE_DIR}}/tools/evidence_scan.py` 负责逐偏移压缩流/嵌套载荷侦察。
 - Linux/WSL：`wsl -d Kali-Linux -- bash -lc '...'`（`qemu-*`/`gdb-multiarch`/`strace`/`ltrace`/`fpylll`/`r2`/`gdb`/`vol`/`upx`/`stegseek`/`qpdf`/`tesseract`/`snow`/`rockyou.txt`/`zbarimg`/`zsteg`/`one_gadget`/`patchelf`/`checksec`，重 I/O 走 `/tmp/ctf-<cid>`）。Win 远端机（OpenSSH 9.5/SFTP，`remote --python`/`bg-start`/`bg-status`/`bench`）分流 40T/211G 重算力：`angr`/`z3`/`torch`/`dnSpy.Console`/`jadx`/`yafu`/`hashcat`/`tshark`；本机有 MinGW、IDA 9.2、JADX 1.5.6、`snow.exe`、`oletools`。
 - 小坑：PowerShell 5.1 无 `&&`、`>` 写 UTF-16LE（用 `Out-File -Encoding utf8`）、`python -c` 改 `@'...'@|python -`；新容器 `--wait-ready`；无 ollama；token 走 env。
 - **若当届规则禁止或限制 AI 辅助，立即停手并告知用户。**

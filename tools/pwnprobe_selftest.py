@@ -41,6 +41,78 @@ class OneShotServer(threading.Thread):
             self.sock.close()
 
 
+class BatchServer(threading.Thread):
+    def __init__(self, mode="null", reply_delay=0.0):
+        super().__init__(daemon=True)
+        self.mode = mode
+        self.reply_delay = reply_delay
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(64)
+        self.sock.settimeout(0.2)
+        self.port = self.sock.getsockname()[1]
+        self.ready = threading.Event()
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+        self.accept_count = 0
+        self.active = 0
+        self.peak_active = 0
+        self.payloads = []
+
+    def run(self):
+        self.ready.set()
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            with self.lock:
+                self.accept_count += 1
+                self.active += 1
+                self.peak_active = max(self.peak_active, self.active)
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def _handle(self, conn):
+        try:
+            conn.settimeout(3.0)
+            if self.mode == "env_error":
+                conn.sendall(b"RANGE KEEPER [ TARGET UNAVAILABLE ]\n")
+                return
+            conn.sendall(b"Wow!\nDo u know what's is it?\n")
+            data = conn.recv(4096)
+            with self.lock:
+                self.payloads.append(data)
+            if self.reply_delay:
+                time.sleep(self.reply_delay)
+            if self.mode == "marker":
+                conn.sendall(b"MARKER\n")
+            else:
+                conn.sendall(b"(null)\n")
+        except OSError:
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            with self.lock:
+                self.active -= 1
+
+    def close(self):
+        self.stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
 class ProbeFrameworkTests(unittest.TestCase):
     def test_classify_allows_multiple_observable_tags(self):
         obs = {
@@ -235,6 +307,263 @@ class ProbeFrameworkTests(unittest.TestCase):
                 check=True,
             )
             self.assertEqual(json.loads(dec.stdout)["derived_from"], [1, 2])
+
+    def test_batch_resume_limit_summary_and_baseline(self):
+        with tempfile.TemporaryDirectory() as td:
+            logs = Path(td) / "logs"
+            env = os.environ.copy()
+            env["PWNPROBE_LOG_DIR"] = str(logs)
+            plan_path = Path(td) / "plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "defaults": {"hypothesis_id": "H-batch", "variant": "control", "repeats": 2},
+                        "items": [
+                            {"payload_hex": "41"},
+                            {"payload_hex": "42", "variant": "alt", "repeats": 1},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            server = BatchServer()
+            server.start()
+            server.ready.wait(2)
+            try:
+                def run_batch(run_id, *extra):
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            "-I",
+                            SCRIPT,
+                            "batch",
+                            "--host",
+                            "127.0.0.1",
+                            "--port",
+                            str(server.port),
+                            "--no-tls",
+                            "--plan",
+                            str(plan_path),
+                            "--run-id",
+                            run_id,
+                            "--max-wait-ms",
+                            "400",
+                            "--timeout",
+                            "2",
+                            *extra,
+                        ],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        check=True,
+                    )
+                    return json.loads(proc.stdout)
+
+                first = run_batch("batch-one")
+                self.assertEqual(first["batch"]["planned_tasks"], 3)
+                self.assertEqual(first["batch"]["executed"], 3)
+                self.assertEqual(first["batch"]["unstarted"], 0)
+                self.assertFalse(first["batch"]["aborted"])
+                self.assertEqual(first["summary"]["observation_count"], 3)
+                self.assertEqual(first["summary"]["variant_counts"], {"alt": 1, "control": 2})
+                self.assertEqual(first["summary"]["observed_tag_counts"]["output_plain_null"], 3)
+                self.assertEqual(server.accept_count, 3)
+                shown = json.loads(
+                    subprocess.run(
+                        [
+                            sys.executable,
+                            "-I",
+                            SCRIPT,
+                            "show",
+                            "--run-id",
+                            "batch-one",
+                            "--tag",
+                            "output_plain_null",
+                            "--limit",
+                            "2",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        check=True,
+                    ).stdout
+                )
+                self.assertEqual(len(shown), 2)
+                self.assertEqual([r["probe_id"] for r in shown], [1, 2])
+
+                resumed = run_batch("batch-one", "--resume")
+                self.assertEqual(resumed["batch"]["skipped_existing"], 3)
+                self.assertEqual(resumed["batch"]["executed"], 0)
+                self.assertEqual(resumed["batch"]["unstarted"], 0)
+                self.assertEqual(server.accept_count, 3)
+
+                second = run_batch("batch-two")
+                self.assertEqual(second["batch"]["executed"], 3)
+                rows = [
+                    json.loads(line)
+                    for line in (logs / "observations.jsonl").read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(len(rows), 6)
+                self.assertTrue(all(r.get("item_key") for r in rows))
+                self.assertEqual([r["probe_id"] for r in rows], [1, 2, 3, 1, 2, 3])
+
+                summary_path = Path(td) / "summary.json"
+                summary_proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        SCRIPT,
+                        "summary",
+                        "--run-id",
+                        "batch-two",
+                        "--baseline-run-id",
+                        "batch-one",
+                        "--out",
+                        str(summary_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+                summary = json.loads(summary_proc.stdout)
+                self.assertEqual(summary["observation_count"], 3)
+                self.assertEqual(summary["tags_added_vs_baseline"], [])
+                self.assertTrue(summary_path.exists())
+                self.assertEqual(json.loads(summary_path.read_text(encoding="utf-8")), summary)
+
+                batch_log = [
+                    json.loads(line)
+                    for line in (logs / "batch_runs.jsonl").read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(len(batch_log), 3)
+                self.assertTrue(all(r["framework_version"] == pwnprobe.FRAMEWORK_VERSION for r in batch_log))
+            finally:
+                server.close()
+
+    def test_batch_concurrency_cap_and_environment_abort(self):
+        with tempfile.TemporaryDirectory() as td:
+            logs = Path(td) / "logs"
+            env = os.environ.copy()
+            env["PWNPROBE_LOG_DIR"] = str(logs)
+            plan_path = Path(td) / "plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "defaults": {"hypothesis_id": "H-many", "variant": "v"},
+                        "items": [{"payload_hex": f"{i:02x}"} for i in range(1, 7)],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            server = BatchServer(reply_delay=0.08)
+            server.start()
+            server.ready.wait(2)
+            try:
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        SCRIPT,
+                        "batch",
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        str(server.port),
+                        "--no-tls",
+                        "--plan",
+                        str(plan_path),
+                        "--run-id",
+                        "conc",
+                        "--concurrency",
+                        "2",
+                        "--max-wait-ms",
+                        "500",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+                out = json.loads(proc.stdout)
+                self.assertEqual(out["batch"]["executed"], 6)
+                self.assertEqual(server.accept_count, 6)
+                self.assertEqual(server.peak_active, 2)
+                resumed = subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        SCRIPT,
+                        "batch",
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        str(server.port),
+                        "--no-tls",
+                        "--plan",
+                        str(plan_path),
+                        "--run-id",
+                        "conc",
+                        "--concurrency",
+                        "2",
+                        "--resume",
+                        "--max-wait-ms",
+                        "500",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+                self.assertEqual(json.loads(resumed.stdout)["batch"]["executed"], 0)
+                self.assertEqual(server.accept_count, 6)
+            finally:
+                server.close()
+
+            err_server = BatchServer(mode="env_error")
+            err_server.start()
+            err_server.ready.wait(2)
+            try:
+                err_proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-I",
+                        SCRIPT,
+                        "batch",
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        str(err_server.port),
+                        "--no-tls",
+                        "--plan",
+                        str(plan_path),
+                        "--run-id",
+                        "breaker",
+                        "--concurrency",
+                        "1",
+                        "--max-wait-ms",
+                        "300",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                )
+                out = json.loads(err_proc.stdout)
+                self.assertEqual(out["batch"]["executed"], 1)
+                self.assertEqual(out["batch"]["unstarted"], 5)
+                self.assertTrue(out["batch"]["aborted"])
+                self.assertIn("range_keeper", out["batch"]["abort_reason"])
+                self.assertEqual(out["summary"]["environment_error_count"], 1)
+                self.assertEqual(err_server.accept_count, 1)
+                env_events = [
+                    json.loads(line)
+                    for line in (logs / "environment_events.jsonl").read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(len(env_events), 1)
+                self.assertEqual(env_events[0]["run_id"], "breaker")
+            finally:
+                err_server.close()
 
 
 if __name__ == "__main__":

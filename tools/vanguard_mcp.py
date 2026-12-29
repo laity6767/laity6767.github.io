@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vanguard_mcp - pure-stdlib JSON-RPC 2.0 MCP stdio server for DSH 0.3.0-rc.4.
 
-Exposes 28 eager CTF / MISC / AI / Web / Cloud / WSL / Remote-SSH / Offline-Intel tools wrapping ctfkit.py and lattice_math.py.
+Exposes 29 eager CTF / MISC / AI / Web / Cloud / WSL / Remote-SSH / Offline-Intel tools wrapping ctfkit.py, lattice_math.py, and pwnprobe.py.
 Zero heavy imports at startup (<40 ms). Strictly keeps stdout clean for JSON-RPC frames.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 CTFKIT = HERE / "ctfkit.py"
 LATTICE = HERE / "lattice_math.py"
 WORKER = HERE / "vanguard_worker.py"
+PWNPROBE = HERE / "pwnprobe.py"
 MAX_TEXT_OUT = 65536
 DEFAULT_TIMEOUT = 150
 
@@ -494,6 +495,67 @@ TOOLS: list[dict] = [
             "required": ["target"],
         },
     },
+    {
+        "name": "pwnprobe",
+        "description": "Unified remote observation and batch probe framework. Actions: doctor, probe, batch, summary, show, hypothesis_add, hypothesis_list, decision. Handles TLS/plain transport, bounded concurrency, resume, fact-only JSONL logs, artifact hashes, and environment-error circuit breaking. Contains no vulnerability- or challenge-specific logic.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "doctor",
+                        "probe",
+                        "batch",
+                        "summary",
+                        "show",
+                        "hypothesis_add",
+                        "hypothesis_list",
+                        "decision",
+                    ],
+                },
+                "host": {"type": "string"},
+                "port": {"type": "integer"},
+                "sni": {"type": "string"},
+                "no_tls": {"type": "boolean"},
+                "insecure_tls": {"type": "boolean"},
+                "timeout": {"type": "number"},
+                "payload_hex": {"type": "string"},
+                "payload_file": {"type": "string"},
+                "marker_hex": {"type": "string"},
+                "plan": {"type": "string"},
+                "run_id": {"type": "string"},
+                "hypothesis_id": {"type": "string"},
+                "variant": {"type": "string"},
+                "concurrency": {"type": "integer"},
+                "delay_ms": {"type": "integer"},
+                "max_duration_s": {"type": "number"},
+                "resume": {"type": "boolean"},
+                "continue_on_env_error": {"type": "boolean"},
+                "summary_out": {"type": "string"},
+                "initial_wait_ms": {"type": "integer"},
+                "initial_idle_ms": {"type": "integer"},
+                "max_wait_ms": {"type": "integer"},
+                "baseline_run_id": {"type": "string"},
+                "out": {"type": "string"},
+                "probe_id": {"type": "integer"},
+                "tag": {"type": "string"},
+                "limit": {"type": "integer"},
+                "id": {"type": "string"},
+                "claim": {"type": "string"},
+                "status": {"type": "string", "enum": ["active", "paused", "refuted"]},
+                "evidence_strength": {"type": "string", "enum": ["observed", "inferred"]},
+                "pause_reason": {"type": "string"},
+                "resume_trigger": {"type": "string"},
+                "budget_type": {"type": "string"},
+                "budget_remaining": {"type": "integer"},
+                "derived_from": {"type": "string"},
+                "decision_action": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+    },
 ]
 
 
@@ -929,6 +991,119 @@ def _dispatch_tool(name: str, a: dict) -> tuple[bool, str]:
                 cmd.append("--hex")
             _add_opt(cmd, "--max-depth", a.get("max_depth"))
             rc, out = _run_warm(CTFKIT, cmd)
+        elif name == "pwnprobe":
+            act = str(a.get("action") or "")
+
+            def _pwn_target_args(c: list[str]) -> None:
+                _add_opt(c, "--sni", a.get("sni"))
+                if a.get("no_tls"):
+                    c.append("--no-tls")
+                if a.get("insecure_tls"):
+                    c.append("--insecure-tls")
+                for k, fl in (
+                    ("timeout", "--timeout"),
+                    ("initial_wait_ms", "--initial-wait-ms"),
+                    ("initial_idle_ms", "--initial-idle-ms"),
+                    ("max_wait_ms", "--max-wait-ms"),
+                ):
+                    _add_opt(c, fl, a.get(k))
+
+            t_wait = DEFAULT_TIMEOUT
+            if act == "doctor":
+                cmd = ["doctor"]
+            elif act == "probe":
+                if not a.get("host") or a.get("port") is None:
+                    return True, "pwnprobe probe requires host and port"
+                cmd = ["probe", "--host", str(a["host"]), "--port", str(a["port"])]
+                _pwn_target_args(cmd)
+                for k, fl in (
+                    ("payload_hex", "--payload-hex"),
+                    ("payload_file", "--payload-file"),
+                    ("marker_hex", "--marker-hex"),
+                    ("hypothesis_id", "--hypothesis-id"),
+                    ("variant", "--variant"),
+                    ("run_id", "--run-id"),
+                ):
+                    _add_opt(cmd, fl, a.get(k))
+            elif act == "batch":
+                if not a.get("host") or a.get("port") is None or not a.get("plan"):
+                    return True, "pwnprobe batch requires host, port, and plan"
+                cmd = [
+                    "batch",
+                    "--host",
+                    str(a["host"]),
+                    "--port",
+                    str(a["port"]),
+                    "--plan",
+                    str(a["plan"]),
+                ]
+                _pwn_target_args(cmd)
+                for k, fl in (
+                    ("run_id", "--run-id"),
+                    ("hypothesis_id", "--hypothesis-id"),
+                    ("concurrency", "--concurrency"),
+                    ("delay_ms", "--delay-ms"),
+                    ("max_duration_s", "--max-duration-s"),
+                    ("summary_out", "--summary-out"),
+                ):
+                    _add_opt(cmd, fl, a.get(k))
+                for k, fl in (
+                    ("resume", "--resume"),
+                    ("continue_on_env_error", "--continue-on-env-error"),
+                ):
+                    if a.get(k):
+                        cmd.append(fl)
+                duration = float(a.get("max_duration_s") or 140)
+                t_wait = int(max(60, min(170, duration + 20)))
+            elif act == "summary":
+                if not a.get("run_id"):
+                    return True, "pwnprobe summary requires run_id"
+                cmd = ["summary", "--run-id", str(a["run_id"])]
+                _add_opt(cmd, "--baseline-run-id", a.get("baseline_run_id"))
+                _add_opt(cmd, "--out", a.get("out"))
+            elif act == "show":
+                if not a.get("run_id"):
+                    return True, "pwnprobe show requires run_id"
+                cmd = ["show", "--run-id", str(a["run_id"])]
+                for k, fl in (
+                    ("probe_id", "--probe-id"),
+                    ("tag", "--tag"),
+                    ("variant", "--variant"),
+                    ("limit", "--limit"),
+                ):
+                    _add_opt(cmd, fl, a.get(k))
+            elif act == "hypothesis_add":
+                if not a.get("id") or not a.get("claim"):
+                    return True, "pwnprobe hypothesis_add requires id and claim"
+                cmd = ["hypothesis", "add", "--id", str(a["id"]), "--claim", str(a["claim"])]
+                for k, fl in (
+                    ("status", "--status"),
+                    ("evidence_strength", "--evidence-strength"),
+                    ("pause_reason", "--pause-reason"),
+                    ("resume_trigger", "--resume-trigger"),
+                    ("budget_type", "--budget-type"),
+                    ("budget_remaining", "--budget-remaining"),
+                    ("derived_from", "--derived-from"),
+                ):
+                    _add_opt(cmd, fl, a.get(k))
+            elif act == "hypothesis_list":
+                cmd = ["hypothesis", "list"]
+            elif act == "decision":
+                if not a.get("hypothesis_id") or not a.get("decision_action") or not a.get("reason"):
+                    return True, "pwnprobe decision requires hypothesis_id, decision_action, and reason"
+                cmd = [
+                    "decision",
+                    "--hypothesis-id",
+                    str(a["hypothesis_id"]),
+                    "--action",
+                    str(a["decision_action"]),
+                    "--reason",
+                    str(a["reason"]),
+                ]
+                _add_opt(cmd, "--derived-from", a.get("derived_from"))
+            else:
+                return True, f"unknown pwnprobe action: {act}"
+            rc, out = _run_py(PWNPROBE, cmd, timeout=t_wait)
         else:
             return True, f"unknown tool: {name}"
         return rc != 0 and name != "case_board", out

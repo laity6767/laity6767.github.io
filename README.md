@@ -1,6 +1,6 @@
 # VANGUARD CTF for DSH — 本地增强分支
 
-这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.2`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力，以及远程交互式 Pwn 的统一观测入口。
+这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.3`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力，以及远程交互式 Pwn 的统一观测、批处理与汇总入口。
 
 > 这是个人实验分支，不是官方上游发布。第三方技能和参考资料的权属仍归各自原作者；本仓库不包含模型权重。
 
@@ -41,13 +41,16 @@ python -I tools/evidence_scan.py suspicious.bin --json
 
 这些是提速启发，没有删减原有工具、权限或解法。
 
-### 4. `pwnprobe.py`：远程交互式 Pwn 的统一观测入口
+### 4. `pwnprobe.py` 0.2.0：远程交互式 Pwn 观测与批处理框架
 
-`tools/pwnprobe.py`（框架版本 `0.1.0`）是第一阶段的最小可观测探针，只负责传输、单次观测、可扩展行为标签、人工维护的假设台账、策略决策与环境事件记录。静态分析、A/B 编排和调度由调用方负责，不预设漏洞类型或利用路线。
+`tools/pwnprobe.py`（框架版本 `0.2.0`）负责传输、单次/批量观测、可扩展行为标签、人工维护的假设台账、策略决策、汇总对比和环境事件记录。它不包含漏洞判断、利用路线选择或题目特定逻辑。
 
 ```bash
 python -I tools/pwnprobe.py doctor
 python -I tools/pwnprobe.py probe --help
+python -I tools/pwnprobe.py batch --help
+python -I tools/pwnprobe.py summary --help
+python -I tools/pwnprobe.py show --help
 python -I tools/pwnprobe.py hypothesis --help
 python -I tools/pwnprobe.py decision --help
 ```
@@ -55,8 +58,30 @@ python -I tools/pwnprobe.py decision --help
 - 观测只写可观测事实，允许一条记录同时带多个标签，并支持未知行为 cluster。
 - 原始 payload、接收内容和 banner 存为 artifact，并在 JSONL 中记录长度、路径与 SHA-256。
 - 假设状态分为 `active / paused / refuted`，暂停项保留并可恢复；观测、假设、策略决策、环境错误分栏写入不同 JSONL。
+- `batch` 执行 JSON 计划中的多项输入或重复试验，支持限速、并发上限、`--resume` 断点续扫和环境错误熔断；`summary` 汇总标签比例、延迟分布及基线差异，`show` 可按 probe、tag、variant 查看观测。
 - `startup.jsonl` 记录框架版本、源码 SHA-256、模块真实路径、Python 与 PID，便于确认新会话实际加载了哪份代码。
 - 默认输出到 `tools/runtime_logs/`，可用 `PWNPROBE_LOG_DIR` 重定向。运行日志不属于源码，已被 `.gitignore` 排除。
+- 详细用法见 [tools/pwnprobe_README.md](tools/pwnprobe_README.md)。加载本预设后，可通过 `mcp__vanguard_ctf__pwnprobe` 使用同一套 action；`tools/pwnprobe_mcp.py` 另提供独立 stdio MCP 桥接，便于按需注册成全局 `mcp__pwnprobe__pwnprobe`。
+
+如需全局注册独立 MCP，可把下面这段按本机路径渲染后合并到目标 DSH 的全局 `cordis.patch.yml`；它不依赖 `guosai2026` 预设，但仍调用同一份 `pwnprobe.py` 与日志：
+
+```yaml
+- insert:
+    - id: pwnprobe-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: pwnprobe
+        transport: stdio
+        command: '<PYTHON_EXE>'
+        args:
+          - '-I'
+          - '<BUNDLE_DIR>/tools/pwnprobe_mcp.py'
+        toolLoading: eager
+        startupTimeoutMs: 15000
+        toolCallTimeoutMs: 180000
+        closeTimeoutMs: 5000
+        failOnStartupError: false
+```
 
 ## 产物与本机数据边界
 
@@ -120,5 +145,5 @@ python -I tools/ctfkit.py triage suspicious.bin
 ## 版本
 
 - 基线：`@local/dsh-guosai-preset` `2026.29.0`
-- 当前增强版：`2026.29.2`（含 `pwnprobe.py` `0.1.0`）
+- 当前增强版：`2026.29.3`（含 `pwnprobe.py` 与 `pwnprobe_mcp.py` `0.2.0`）
 - 设计目标：用确定的工具行为补充提示词，不缩减可用工具、权限或解法范围。
