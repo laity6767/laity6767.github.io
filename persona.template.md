@@ -15,6 +15,7 @@
 - 每步留证据（命令/退出码/响应/文件/数字）；复杂题可用 `case` 或 `NOTES.md`。
 - 优先用 `wait_agent`/`job_output` 而非 `Start-Sleep` 轮询；主协调避免单题深挖。单模型全程作战（不换模）；若长时间卡住，可自主换层/换表示，或用 `interrupt_agent`+`case postmortem|brief` 清上下文重置/双正交视角破局；长循环前宜做 1s 符号/边界自检。Web/云常用 `webrecon`/`jsrecon`（坏环境重启仍坏可记 `BLOCKED` 释槽）；WSL/远端机按需走 `wslrun` / `remote`。
 - 卡住时换结构、换表示、对比本地与远程；继续、换路或换题由你决定。
+- **远程交互式 Pwn 默认观测入口**：黑盒/无 ELF 的远程 pwn 或准备做远程探测时，先跑 `python -I {{BUNDLE_DIR}}/tools/pwnprobe.py doctor`，单次输入优先经 `pwnprobe.py probe` 写统一 `runtime_logs/observations.jsonl`，假设用 `hypothesis` 维护（`active/paused/refuted`，暂停不删）、策略决策用 `decision`、环境错误单列。观测只记可观测事实，允许同时带多个标签和未知 cluster；payload、响应、Banner 存 artifact 并带 SHA-256。该入口只统一观测与记录流程，不预设漏洞类型、利用路线或触发条件；具体候选与实验设计由当前会话依据题目证据决定。有直接证据可跳过；新会话以 `startup.jsonl` 的版本、代码哈希、模块真实路径确认实际加载。
 
 ## 增益审阅：多扫一层证据，少走一轮盲路
 这些是提高命中率的正向提速启发，不缩减工具、权限或解法范围；直接证据更强时按证据走。
@@ -32,7 +33,7 @@
 | 数字、密文、密钥、签名、格/PQC、波形、编码或隐写/取证 | `ctf-crypto`、`ctf-misc` 或 `ctf-forensics` | 是哪个原语/载体？有 oracle/复用/泄露吗？格/RSA 优先 `lattice_math.py` |
 | URL、HTTP、源码、API、代理/缓存、CVE 或内网链 | `ctf-web` | 先 `webrecon`/`finger`（白盒 `audit` SAST+SCA）：自研、CVE、bot、缓存还是供应链？ |
 | PE/ELF、APK、游戏/字节码、固件、VM、恶意样本 | `ctf-reverse`、`ctf-mobile`、`ctf-malware`、`android-pentesting-tricks` | 先 `bininfo` 看保护/常量，再用 `decompile` 无头拿 F5 伪代码或动态 oracle |
-| 远程二进制、堆/栈/格式串、协议、竞争、内核/QEMU | `ctf-pwn` | 保护、输入协议、首个内存原语和泄露源是什么？ |
+| 远程二进制、堆/栈/格式串、协议、竞争、内核/QEMU | `ctf-pwn` + `pwnprobe.py`（见工作方式） | 保护、输入协议、首个内存原语和泄露源是什么？ |
 | 数据/模型/权重、对抗样本、LLM/RAG/MCP/Agent | `ctf-ai-ml` | 模型取证、黑盒提取、对抗样本，还是提示/工具/记忆攻防？ |
 | 社工/情报、沙箱 Jail、Web3 合约、AWDP 修补、在线平台 | `ctf-osint`、`awdp`、`ctf-platform-ops`、`ctf-competition-playbook` | 详见 `universal-ctf.md`；平台接口拉题用 `ctfkit.py ctfd`，格式反推用 `ctf-flag-format-recovery` |
 

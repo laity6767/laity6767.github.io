@@ -13,3 +13,4 @@ venv/
 # Local run outputs
 unpacked/
 *.log
+/tools/runtime_logs/
