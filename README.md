@@ -1,6 +1,6 @@
 # VANGUARD CTF for DSH — 本地增强分支
 
-这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.4`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力、自动工具边界钩子，以及远程交互式 Pwn 的统一观测、批处理与汇总入口。
+这是 VANGUARD 全赛制 CTF 预设的本地增强版，包名 `@local/dsh-guosai-preset`，版本 `2026.29.5`。它在原有工具与解法之上增加了低成本、可复现的证据扫描能力、自动工具边界钩子，以及远程交互式 Pwn 的统一观测、批处理与汇总入口。
 
 > 这是个人实验分支，不是官方上游发布。第三方技能和参考资料的权属仍归各自原作者；本仓库不包含模型权重。
 
@@ -62,6 +62,14 @@ python -I tools/pwnprobe.py decision --help
 - `startup.jsonl` 记录框架版本、源码 SHA-256、模块真实路径、Python 与 PID，便于确认新会话实际加载了哪份代码。
 - 默认输出到 `tools/runtime_logs/`，可用 `PWNPROBE_LOG_DIR` 重定向。运行日志不属于源码，已被 `.gitignore` 排除。
 - 详细用法见 [tools/pwnprobe_README.md](tools/pwnprobe_README.md)。加载本预设后，可通过 `mcp__vanguard_ctf__pwnprobe` 使用同一套 action；`tools/pwnprobe_mcp.py` 另提供独立 stdio MCP 桥接，便于按需注册成全局 `mcp__pwnprobe__pwnprobe`。
+
+独立桥接已升级为 `0.3.0`。原有 `pwnprobe` 工具保持不变，同时增加三个可选工具：
+
+- `pwn_session`：在 MCP 进程内保持 TCP/TLS 连接，支持同一实例多轮收发，并把事件和 artifact 落盘。
+- `pwn_task`：记录任务目标、run_id、阶段、blockers、时间与探测预算；只做辅助记录，不限制假设或路线。
+- `pwn_critic`：只读审计观测、session 事件和批量计划，例如均匀填充枚举、缺少可观测 marker、缺失假设来源、重复无新标签批次和预算超限；只报告风险，不拦截执行。
+
+这些新工具全部是可选的附加能力。直接使用原有 `probe/batch`、其他脚本或手写方案仍保持原样。
 
 如需全局注册独立 MCP，可把下面这段按本机路径渲染后合并到目标 DSH 的全局 `cordis.patch.yml`；它不依赖 `guosai2026` 预设，但仍调用同一份 `pwnprobe.py` 与日志：
 
@@ -142,6 +150,7 @@ python3 -I build.py --dsh-home "$HOME/.dsh" --bundle-dir "$dest" --python "$(com
 ```bash
 python -I -m unittest discover -s tests -v
 python -I tools/pwnprobe_selftest.py
+python -I tools/pwnprobe_mcp_selftest.py
 node tests/test_auto_evidence_hook.mjs
 ```
 
@@ -156,5 +165,5 @@ python -I tools/ctfkit.py triage suspicious.bin
 ## 版本
 
 - 基线：`@local/dsh-guosai-preset` `2026.29.0`
-- 当前增强版：`2026.29.4`（含 `pwnprobe.py` / `pwnprobe_mcp.py` `0.2.0` 与自动证据钩子 `0.1.0`）
+- 当前增强版：`2026.29.5`（含 `pwnprobe.py` `0.2.0`、MCP bridge `0.3.0` 与自动证据钩子 `0.1.0`）
 - 设计目标：用确定的工具行为补充提示词，不缩减可用工具、权限或解法范围。

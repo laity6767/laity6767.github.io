@@ -6,16 +6,26 @@ DSH (mcp__pwnprobe__pwnprobe). Standard output is reserved for JSON-RPC.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import pwnprobe_critic  # noqa: E402
+from pwnprobe_session import SessionManager, TaskManager  # noqa: E402
+
 PWNPROBE = HERE / "pwnprobe.py"
-SERVER_VERSION = "0.2.0"
+SERVER_VERSION = "0.3.0"
 MAX_TEXT_OUT = 131072
 DEFAULT_TIMEOUT = 150
+
+_SESSIONS = SessionManager()
+_TASKS = TaskManager()
+atexit.register(_SESSIONS.close_all)
 
 TOOL = {
     "name": "pwnprobe",
@@ -78,6 +88,75 @@ TOOL = {
         "required": ["action"],
     },
 }
+
+SESSION_TOOL = {
+    "name": "pwn_session",
+    "description": "Stateful remote TCP/TLS session for multi-turn interaction. Actions: connect, send, recv, close, list. Keeps the socket open inside the MCP server process, records session_events.jsonl and artifacts, and isolates environment errors. Contains no vulnerability- or challenge-specific logic.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["connect", "send", "recv", "close", "list"]},
+            "session_id": {"type": "string"},
+            "host": {"type": "string"},
+            "port": {"type": "integer"},
+            "sni": {"type": "string"},
+            "no_tls": {"type": "boolean"},
+            "insecure_tls": {"type": "boolean"},
+            "timeout": {"type": "number"},
+            "initial_wait_ms": {"type": "integer"},
+            "initial_idle_ms": {"type": "integer"},
+            "run_id": {"type": "string"},
+            "payload_hex": {"type": "string"},
+            "payload_file": {"type": "string"},
+            "marker_hex": {"type": "string"},
+            "wait_ms": {"type": "integer"},
+            "max_wait_ms": {"type": "integer"},
+            "idle_ms": {"type": "integer"},
+        },
+        "required": ["action"],
+    },
+}
+
+TASK_TOOL = {
+    "name": "pwn_task",
+    "description": "Advisory task state machine for an investigation: begin, status, update, finish, list. Tracks goal, run_id, phase, blockers, notes, elapsed time and observation count without constraining vulnerability hypotheses.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["begin", "status", "update", "finish", "list"]},
+            "task_id": {"type": "string"},
+            "goal": {"type": "string"},
+            "run_id": {"type": "string"},
+            "budget_s": {"type": "number"},
+            "max_probes": {"type": "integer"},
+            "phase": {"type": "string"},
+            "add_note": {"type": "string"},
+            "add_blocker": {"type": "string"},
+            "clear_blockers": {"type": "boolean"},
+            "status": {"type": "string", "enum": ["active", "paused", "completed", "abandoned"]},
+            "outcome": {"type": "string"},
+            "summary": {"type": "string"},
+        },
+        "required": ["action"],
+    },
+}
+
+CRITIC_TOOL = {
+    "name": "pwn_critic",
+    "description": "Deterministic fact-only audit of observations, session events, hypotheses and batch plans. Flags issues such as uniform-filler candidate enumeration without markers, missing hypothesis provenance, repeated no-new-tag batches and environment errors. Does not choose an exploit route.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["audit"]},
+            "run_id": {"type": "string"},
+            "task_id": {"type": "string"},
+            "plan": {"type": "string"},
+        },
+        "required": ["action"],
+    },
+}
+
+TOOLS = [TOOL, SESSION_TOOL, TASK_TOOL, CRITIC_TOOL]
 
 
 def _add_opt(argv: list[str], flag: str, value) -> None:
@@ -200,7 +279,7 @@ def _command(a: dict) -> tuple[list[str], int] | tuple[None, str]:
     return cmd, t_wait
 
 
-def _dispatch(a: dict) -> tuple[bool, str]:
+def _dispatch_pwnprobe(a: dict) -> tuple[bool, str]:
     resolved = _command(a)
     if resolved[0] is None:
         return True, str(resolved[1])
@@ -222,6 +301,18 @@ def _dispatch(a: dict) -> tuple[bool, str]:
         return True, "tool timed out: pwnprobe"
     except Exception as exc:  # noqa: BLE001
         return True, f"tool error (pwnprobe): {exc}"
+
+
+def _dispatch_tool(name: str, arguments: dict) -> tuple[bool, str]:
+    if name == "pwnprobe":
+        return _dispatch_pwnprobe(arguments)
+    if name == "pwn_session":
+        return _SESSIONS.dispatch(arguments)
+    if name == "pwn_task":
+        return _TASKS.dispatch(arguments)
+    if name == "pwn_critic":
+        return pwnprobe_critic.dispatch(arguments)
+    return True, f"unknown tool: {name}"
 
 
 def _read_message():
@@ -286,15 +377,12 @@ def main() -> int:
             _write_message({"jsonrpc": "2.0", "id": mid, "result": {}}, framing)
         elif method == "tools/list":
             _write_message(
-                {"jsonrpc": "2.0", "id": mid, "result": {"tools": [TOOL]}},
+                {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}},
                 framing,
             )
         elif method == "tools/call":
             tname = str(params.get("name") or "")
-            if tname != "pwnprobe":
-                is_err, txt = True, f"unknown tool: {tname}"
-            else:
-                is_err, txt = _dispatch(params.get("arguments") or {})
+            is_err, txt = _dispatch_tool(tname, params.get("arguments") or {})
             _write_message(
                 {
                     "jsonrpc": "2.0",

@@ -15,7 +15,7 @@
 - 每步留证据（命令/退出码/响应/文件/数字）；复杂题可用 `case` 或 `NOTES.md`。
 - 优先用 `wait_agent`/`job_output` 而非 `Start-Sleep` 轮询；主协调避免单题深挖。单模型全程作战（不换模）；若长时间卡住，可自主换层/换表示，或用 `interrupt_agent`+`case postmortem|brief` 清上下文重置/双正交视角破局；长循环前宜做 1s 符号/边界自检。Web/云常用 `webrecon`/`jsrecon`（坏环境重启仍坏可记 `BLOCKED` 释槽）；WSL/远端机按需走 `wslrun` / `remote`。
 - 卡住时换结构、换表示、对比本地与远程；继续、换路或换题由你决定。
-- **远程交互式 Pwn 默认观测入口**：黑盒/无 ELF 的远程 pwn 或准备做远程探测时，优先直接调用全局 eager MCP 工具 `mcp__pwnprobe__pwnprobe`（所有 profile 自动加载；桌面 guosai 也可用 `mcp__vanguard_ctf__pwnprobe`）；也可运行 `python -I {{BUNDLE_DIR}}/tools/pwnprobe.py doctor` 后使用同一 CLI。单次输入用 `probe`，多项/重复试验用 `batch`（JSON 计划，默认并发 1，同一 `run_id` 加 `--resume` 续扫）；用 `summary`（可对比基线）或 `show` 查看结果，假设用 `hypothesis` 维护（`active/paused/refuted`，暂停不删）、策略决策用 `decision`、环境错误单列。观测只记可观测事实，允许同时带多个标签和未知 cluster；payload、响应、Banner 存 artifact 并带 SHA-256。该入口只统一观测与记录流程，不预设漏洞类型、利用路线或触发条件；具体候选与实验设计由当前会话依据题目证据决定。有直接证据可跳过；新会话以 `startup.jsonl` 的版本、代码哈希、模块真实路径确认实际加载。
+- **远程交互式 Pwn 默认观测入口**：黑盒/无 ELF 的远程 pwn 或准备做远程探测时，优先直接调用全局 eager MCP 工具 `mcp__pwnprobe__pwnprobe`（所有 profile 自动加载；桌面 guosai 也可用 `mcp__vanguard_ctf__pwnprobe`）；也可运行 `python -I {{BUNDLE_DIR}}/tools/pwnprobe.py doctor` 后使用同一 CLI。单次输入用 `probe`，多项/重复试验用 `batch`（JSON 计划，默认并发 1，同一 `run_id` 加 `--resume` 续扫）；同连接多轮交互可用 `mcp__pwnprobe__pwn_session`，任务状态可用 `mcp__pwnprobe__pwn_task`，实验/计划审计可用 `mcp__pwnprobe__pwn_critic`；用 `summary`（可对比基线）或 `show` 查看结果，假设用 `hypothesis` 维护（`active/paused/refuted`，暂停不删）、策略决策用 `decision`、环境错误单列。观测只记可观测事实，允许同时带多个标签和未知 cluster；payload、响应、Banner 存 artifact 并带 SHA-256。该入口只统一观测与记录流程，不预设漏洞类型、利用路线或触发条件；具体候选与实验设计由当前会话依据题目证据决定。有直接证据可跳过；新会话以 `startup.jsonl` 的版本、代码哈希、模块真实路径确认实际加载。
 
 ## 增益审阅：多扫一层证据，少走一轮盲路
 这些是提高命中率的正向提速启发，不缩减工具、权限或解法范围；直接证据更强时按证据走。
